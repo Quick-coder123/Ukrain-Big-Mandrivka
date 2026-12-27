@@ -139,6 +139,8 @@ const tests: Record<string, () => Promise<void>> = {
   async 'банкрутство й підсумки партії'() {
     const s = find(3, x => x.phase === 'debt' && L(x).bankrupt && x.players.filter(q => !q.bankrupt).length === 2), p = await resume(s, PHONE);
     await btn(p, 'Оголосити банкрутство').click(); await btn(p, 'Так, вийти з гри').click(); await p.getByText(/^Перемагає/).waitFor({ timeout: 15000 });
+    await p.waitForTimeout(800);
+    const left = await p.evaluate(async () => (await (await fetch('/api/me', { headers: { authorization: `Bearer ${localStorage.getItem('mandrivka.key')}` } })).json()).saves.length); ok(left === 0, 'Завершена партія лишилася серед незавершених');
     await noScroll(p, 'Підсумки'); await btn(p, 'Зіграти ще раз').click(); await btn(p, 'Кинути кубики').waitFor();
   },
   async 'автопартія 8 ботів: показ не відстає від стану'() {
