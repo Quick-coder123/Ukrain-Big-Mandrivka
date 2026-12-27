@@ -1,0 +1,228 @@
+{
+  "id": "b40",
+  "name": "Велике",
+  "size": 40,
+  "minPlayers": 6,
+  "maxPlayers": 6,
+  "startingCash": 15000,
+  "startBonus": 2000,
+  "jailFine": 500,
+  "jailMaxTries": 3,
+  "auctionMinStep": 50,
+  "unmortgageFeePercent": 10,
+  "buildingSellPercent": 50,
+  "bank": {
+    "houses": 32,
+    "hotels": 12
+  },
+  "taxes": {
+    "city": 1000,
+    "luxury": 750
+  },
+  "transportRent": [250, 500, 1000, 2000],
+  "utilityMultiplier": [4, 10],
+  "cells": [
+    { "type": "start" },
+    { "type": "property", "ref": "chernihiv" },
+    { "type": "chest" },
+    { "type": "property", "ref": "poltava" },
+    { "type": "transport", "ref": "kyiv_station" },
+    { "type": "property", "ref": "sumy" },
+    { "type": "tax", "tax": "city" },
+    { "type": "property", "ref": "rivne" },
+    { "type": "chance" },
+    { "type": "property", "ref": "ternopil" },
+    { "type": "jail" },
+    { "type": "property", "ref": "cherkasy" },
+    { "type": "utility", "ref": "energy" },
+    { "type": "property", "ref": "vinnytsia" },
+    { "type": "property", "ref": "zhytomyr" },
+    { "type": "transport", "ref": "lviv_station" },
+    { "type": "property", "ref": "mykolaiv" },
+    { "type": "chest" },
+    { "type": "property", "ref": "kherson" },
+    { "type": "property", "ref": "zaporizhzhia" },
+    { "type": "parking" },
+    { "type": "property", "ref": "frankivsk" },
+    { "type": "chance" },
+    { "type": "property", "ref": "uzhhorod" },
+    { "type": "property", "ref": "lutsk" },
+    { "type": "transport", "ref": "odesa_port" },
+    { "type": "property", "ref": "dnipro" },
+    { "type": "property", "ref": "kharkiv" },
+    { "type": "utility", "ref": "digital" },
+    { "type": "property", "ref": "odesa" },
+    { "type": "goToJail" },
+    { "type": "property", "ref": "lviv" },
+    { "type": "property", "ref": "pechersk" },
+    { "type": "chest" },
+    { "type": "property", "ref": "podil" },
+    { "type": "transport", "ref": "boryspil" },
+    { "type": "chance" },
+    { "type": "property", "ref": "bukovel" },
+    { "type": "tax", "tax": "luxury" },
+    { "type": "property", "ref": "khreshchatyk" }
+  ],
+  "properties": {
+    "chernihiv": {
+      "price": 600,
+      "rents": [30, 60, 150, 420, 1200, 2000, 2900],
+      "houseCost": 500,
+      "mortgage": 300
+    },
+    "poltava": {
+      "price": 700,
+      "rents": [50, 100, 240, 700, 1900, 3200, 4500],
+      "houseCost": 500,
+      "mortgage": 350
+    },
+    "sumy": {
+      "price": 1000,
+      "rents": [60, 120, 300, 900, 2700, 4000, 5500],
+      "houseCost": 500,
+      "mortgage": 500
+    },
+    "rivne": {
+      "price": 1000,
+      "rents": [60, 120, 300, 900, 2700, 4000, 5500],
+      "houseCost": 500,
+      "mortgage": 500
+    },
+    "ternopil": {
+      "price": 1200,
+      "rents": [80, 160, 400, 1000, 3000, 4500, 6000],
+      "houseCost": 500,
+      "mortgage": 600
+    },
+    "cherkasy": {
+      "price": 1400,
+      "rents": [100, 200, 500, 1500, 4500, 6300, 7500],
+      "houseCost": 1000,
+      "mortgage": 700
+    },
+    "vinnytsia": {
+      "price": 1400,
+      "rents": [100, 200, 500, 1500, 4500, 6300, 7500],
+      "houseCost": 1000,
+      "mortgage": 700
+    },
+    "zhytomyr": {
+      "price": 1600,
+      "rents": [120, 240, 600, 1800, 5000, 7000, 9000],
+      "houseCost": 1000,
+      "mortgage": 800
+    },
+    "mykolaiv": {
+      "price": 1800,
+      "rents": [140, 280, 700, 2000, 5400, 7400, 9400],
+      "houseCost": 1000,
+      "mortgage": 900
+    },
+    "kherson": {
+      "price": 1800,
+      "rents": [140, 280, 700, 2000, 5400, 7400, 9400],
+      "houseCost": 1000,
+      "mortgage": 900
+    },
+    "zaporizhzhia": {
+      "price": 2000,
+      "rents": [160, 320, 800, 2200, 5900, 7900, 9900],
+      "houseCost": 1000,
+      "mortgage": 1000
+    },
+    "frankivsk": {
+      "price": 2200,
+      "rents": [180, 360, 900, 2500, 7000, 8700, 10500],
+      "houseCost": 1500,
+      "mortgage": 1100
+    },
+    "uzhhorod": {
+      "price": 2200,
+      "rents": [180, 360, 900, 2500, 7000, 8700, 10500],
+      "houseCost": 1500,
+      "mortgage": 1100
+    },
+    "lutsk": {
+      "price": 2400,
+      "rents": [200, 400, 1000, 3000, 7500, 9200, 11000],
+      "houseCost": 1500,
+      "mortgage": 1200
+    },
+    "dnipro": {
+      "price": 2600,
+      "rents": [220, 440, 1100, 3300, 8000, 9700, 11500],
+      "houseCost": 1500,
+      "mortgage": 1300
+    },
+    "kharkiv": {
+      "price": 2600,
+      "rents": [220, 440, 1100, 3300, 8000, 9700, 11500],
+      "houseCost": 1500,
+      "mortgage": 1300
+    },
+    "odesa": {
+      "price": 2800,
+      "rents": [240, 480, 1200, 3600, 8500, 10200, 12000],
+      "houseCost": 1500,
+      "mortgage": 1400
+    },
+    "lviv": {
+      "price": 3000,
+      "rents": [260, 520, 1300, 3900, 9000, 11000, 12700],
+      "houseCost": 2000,
+      "mortgage": 1500
+    },
+    "pechersk": {
+      "price": 3000,
+      "rents": [260, 520, 1300, 3900, 9000, 11000, 12700],
+      "houseCost": 2000,
+      "mortgage": 1500
+    },
+    "podil": {
+      "price": 3200,
+      "rents": [280, 560, 1500, 4500, 10000, 12000, 14000],
+      "houseCost": 2000,
+      "mortgage": 1600
+    },
+    "bukovel": {
+      "price": 3500,
+      "rents": [350, 700, 1750, 5000, 11000, 13000, 15000],
+      "houseCost": 2000,
+      "mortgage": 1750
+    },
+    "khreshchatyk": {
+      "price": 4000,
+      "rents": [500, 1000, 2000, 6000, 14000, 17000, 20000],
+      "houseCost": 2000,
+      "mortgage": 2000
+    }
+  },
+  "transports": {
+    "kyiv_station": {
+      "price": 2000,
+      "mortgage": 1000
+    },
+    "lviv_station": {
+      "price": 2000,
+      "mortgage": 1000
+    },
+    "odesa_port": {
+      "price": 2000,
+      "mortgage": 1000
+    },
+    "boryspil": {
+      "price": 2000,
+      "mortgage": 1000
+    }
+  },
+  "utilities": {
+    "energy": {
+      "price": 350,
+      "mortgage": 175
+    },
+    "digital": {
+      "price": 350,
+      "mortgage": 175
+    }
+  }
+}

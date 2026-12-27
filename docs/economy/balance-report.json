@@ -1,0 +1,337 @@
+[
+ {
+  "board": "b32",
+  "name": "Компактне",
+  "games": 80,
+  "capped": 0,
+  "bySize": [
+   {
+    "players": 2,
+    "games": 40,
+    "medianRounds": 50,
+    "meanRounds": 50.2,
+    "meanMinutes": 28.3,
+    "medianMinutes": 26.9,
+    "p10Minutes": 19.7,
+    "p90Minutes": 41.3,
+    "firstBankruptcy": 50.2,
+    "bankruptPerGame": 1,
+    "avgCash": 3564,
+    "avgWorth": 22673,
+    "bought": 10.6,
+    "seatWins": [
+     0.55,
+     0.45
+    ],
+    "seatError": 0.21913466179497937,
+    "styleIndex": {
+     "aggressive": 1.2,
+     "cautious": 1,
+     "trader": 1.2,
+     "builder": 0.6
+    }
+   },
+   {
+    "players": 3,
+    "games": 40,
+    "medianRounds": 41,
+    "meanRounds": 44.7,
+    "meanMinutes": 34.6,
+    "medianMinutes": 32.1,
+    "p10Minutes": 22,
+    "p90Minutes": 52.2,
+    "firstBankruptcy": 30.6,
+    "bankruptPerGame": 2,
+    "avgCash": 4929,
+    "avgWorth": 23129,
+    "bought": 7.2,
+    "seatWins": [
+     0.45,
+     0.25,
+     0.3
+    ],
+    "seatError": 0.20660214046433412,
+    "styleIndex": {
+     "aggressive": 1.8000000000000003,
+     "cautious": 0.4000000000000001,
+     "trader": 0.8000000000000002,
+     "builder": 1.0000000000000002
+    }
+   }
+  ],
+  "groupRate": 0.7479166666666667,
+  "firstGroup": 14.9,
+  "mortgagesPerGame": 16,
+  "gamesWithMortgage": 1,
+  "tradesPerGame": 2.1,
+  "auctionsPerGame": 2.2,
+  "buildsPerGame": 39,
+  "rentPerRound": 0.6,
+  "purchaseAvg": 1823,
+  "flow": {
+   "initial": 30000,
+   "purchase": 36495,
+   "card": 7221.875,
+   "startBonus": 51050,
+   "rent": 38420.62499999999,
+   "jailFine": 2056.25,
+   "build": 44300,
+   "auction": 2636.875,
+   "tax": 7012.5,
+   "mortgage": 15239.0625,
+   "sellBuilding": 7943.75,
+   "unmortgage": 7656.2249999999985,
+   "bankruptcy": 4363.5625,
+   "trade": 4047.5
+  }
+ },
+ {
+  "board": "b36",
+  "name": "Середнє",
+  "games": 80,
+  "capped": 0,
+  "bySize": [
+   {
+    "players": 4,
+    "games": 40,
+    "medianRounds": 42,
+    "meanRounds": 45,
+    "meanMinutes": 43.2,
+    "medianMinutes": 42.2,
+    "p10Minutes": 30.9,
+    "p90Minutes": 63.2,
+    "firstBankruptcy": 27.2,
+    "bankruptPerGame": 3,
+    "avgCash": 5684,
+    "avgWorth": 26754,
+    "bought": 6.3,
+    "seatWins": [
+     0.25,
+     0.3,
+     0.25,
+     0.2
+    ],
+    "seatError": 0.18977618396416343,
+    "styleIndex": {
+     "aggressive": 1,
+     "cautious": 1.2,
+     "trader": 0.8,
+     "builder": 1
+    }
+   },
+   {
+    "players": 5,
+    "games": 40,
+    "medianRounds": 43,
+    "meanRounds": 45,
+    "meanMinutes": 50.2,
+    "medianMinutes": 48.3,
+    "p10Minutes": 38.8,
+    "p90Minutes": 65.6,
+    "firstBankruptcy": 22,
+    "bankruptPerGame": 4,
+    "avgCash": 7239,
+    "avgWorth": 29730,
+    "bought": 5.1,
+    "seatWins": [
+     0.25,
+     0.2,
+     0.3,
+     0.15,
+     0.1
+    ],
+    "seatError": 0.17530772943598355,
+    "styleIndex": {
+     "aggressive": 1.7999999999999994,
+     "cautious": 0.5999999999999998,
+     "trader": 0.9999999999999998,
+     "builder": 0.5999999999999998
+    }
+   }
+  ],
+  "groupRate": 0.8535714285714281,
+  "firstGroup": 8.8,
+  "mortgagesPerGame": 19.6,
+  "gamesWithMortgage": 1,
+  "tradesPerGame": 4.2,
+  "auctionsPerGame": 2,
+  "buildsPerGame": 72,
+  "rentPerRound": 1.5,
+  "purchaseAvg": 1989,
+  "flow": {
+   "initial": 60750,
+   "purchase": 45811.875,
+   "rent": 93020.72500000002,
+   "startBonus": 67075,
+   "jailFine": 2693.75,
+   "card": 12041.875,
+   "tax": 7793.75,
+   "mortgage": 19280.3125,
+   "build": 89331.25,
+   "auction": 4310,
+   "trade": 16800,
+   "sellBuilding": 19193.75,
+   "bankruptcy": 10408.425000000001,
+   "unmortgage": 11130.637500000004
+  }
+ },
+ {
+  "board": "b40",
+  "name": "Велике",
+  "games": 80,
+  "capped": 0,
+  "bySize": [
+   {
+    "players": 6,
+    "games": 80,
+    "medianRounds": 38,
+    "meanRounds": 42.2,
+    "meanMinutes": 52.9,
+    "medianMinutes": 49.7,
+    "p10Minutes": 40,
+    "p90Minutes": 68.3,
+    "firstBankruptcy": 18.8,
+    "bankruptPerGame": 5,
+    "avgCash": 9360,
+    "avgWorth": 33123,
+    "bought": 4.7,
+    "seatWins": [
+     0.1,
+     0.175,
+     0.325,
+     0.1,
+     0.125,
+     0.175
+    ],
+    "seatError": 0.11549410759380276,
+    "styleIndex": {
+     "aggressive": 1.6,
+     "cautious": 1.1,
+     "trader": 0.7,
+     "builder": 0.6
+    }
+   }
+  ],
+  "groupRate": 0.8296875,
+  "firstGroup": 7.7,
+  "mortgagesPerGame": 17.7,
+  "gamesWithMortgage": 1,
+  "tradesPerGame": 4.8,
+  "auctionsPerGame": 1.7,
+  "buildsPerGame": 85.9,
+  "rentPerRound": 2.1,
+  "purchaseAvg": 1950,
+  "flow": {
+   "initial": 90000,
+   "purchase": 50660.625,
+   "card": 16763.125,
+   "rent": 122745.27499999997,
+   "startBonus": 67150,
+   "jailFine": 2906.25,
+   "tax": 8825,
+   "trade": 20076.875,
+   "build": 104656.25,
+   "auction": 4081.875,
+   "mortgage": 17229.6875,
+   "sellBuilding": 16546.875,
+   "unmortgage": 11262.212500000005,
+   "bankruptcy": 16107.575000000003
+  }
+ },
+ {
+  "board": "b44",
+  "name": "Розширене",
+  "games": 80,
+  "capped": 0,
+  "bySize": [
+   {
+    "players": 7,
+    "games": 40,
+    "medianRounds": 36,
+    "meanRounds": 38.7,
+    "meanMinutes": 58.9,
+    "medianMinutes": 57,
+    "p10Minutes": 42.7,
+    "p90Minutes": 77,
+    "firstBankruptcy": 20,
+    "bankruptPerGame": 6,
+    "avgCash": 7104,
+    "avgWorth": 27936,
+    "bought": 4.5,
+    "seatWins": [
+     0.2,
+     0.3,
+     0,
+     0.2,
+     0.15,
+     0.1,
+     0.05
+    ],
+    "seatError": 0.15336231610144652,
+    "styleIndex": {
+     "aggressive": 1.2000000000000002,
+     "cautious": 0.6000000000000002,
+     "trader": 1.4000000000000004,
+     "builder": 0.8000000000000002
+    }
+   },
+   {
+    "players": 8,
+    "games": 40,
+    "medianRounds": 46,
+    "meanRounds": 48.5,
+    "meanMinutes": 76.4,
+    "medianMinutes": 70.8,
+    "p10Minutes": 48.6,
+    "p90Minutes": 120.6,
+    "firstBankruptcy": 21.6,
+    "bankruptPerGame": 7,
+    "avgCash": 9360,
+    "avgWorth": 35145,
+    "bought": 3.9,
+    "seatWins": [
+     0.2,
+     0.15,
+     0.05,
+     0.1,
+     0.2,
+     0.15,
+     0,
+     0.15
+    ],
+    "seatError": 0.1449439546859406,
+    "styleIndex": {
+     "aggressive": 0.4,
+     "cautious": 1.2,
+     "trader": 0.8,
+     "builder": 1.6
+    }
+   }
+  ],
+  "groupRate": 0.833333333333333,
+  "firstGroup": 7.2,
+  "mortgagesPerGame": 18.6,
+  "gamesWithMortgage": 0.9875,
+  "tradesPerGame": 5.4,
+  "auctionsPerGame": 1.9,
+  "buildsPerGame": 90.4,
+  "rentPerRound": 2.9,
+  "purchaseAvg": 1969,
+  "flow": {
+   "initial": 90000,
+   "purchase": 56762.5,
+   "rent": 141305.55000000002,
+   "card": 26135,
+   "startBonus": 82750,
+   "jailFine": 3837.5,
+   "trade": 22305,
+   "build": 112296.875,
+   "mortgage": 17755.9375,
+   "tax": 9743.75,
+   "auction": 4963.125,
+   "bankruptcy": 22365.47499999999,
+   "unmortgage": 11318.962500000005,
+   "sellBuilding": 16406.25
+  }
+ }
+]
