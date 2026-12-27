@@ -20,11 +20,13 @@ def high(x, fc):
     X = np.fft.rfft(x); f = np.fft.rfftfreq(len(x), 1 / SR); return np.fft.irfft(X * (1 - 1 / (1 + (f / fc) ** 4)), len(x))
 def pluck(f, d, bright=0.5, decay=0.9965):
     """Карплус—Стронг: щипок струни."""
-    n = int(SR / f); buf = low(rng.uniform(-1, 1, n * 8), 1500 + 6500 * bright)[:n]; buf -= buf.mean(); buf /= np.abs(buf).max() + 1e-9
-    total = int(SR * d); out = np.empty(total + n); out[:n] = buf
+    want = SR / f; n = max(2, int(round(want - 0.5))); ratio = (n + 0.5) / want  # фільтр додає пів семпла затримки
+    buf = low(rng.uniform(-1, 1, n * 8), 1500 + 6500 * bright)[:n]; buf -= buf.mean(); buf /= np.abs(buf).max() + 1e-9
+    total = int(SR * d * ratio) + 2; out = np.empty(total + n); out[:n] = buf
     for i in range(n, total + n, n):
         prev = out[i - n:i]; nxt = decay * 0.5 * (prev + np.roll(prev, 1)); m = min(n, total + n - i); out[i:i + m] = nxt[:m]
-    return env(out[:total], 0.001, min(0.2, d * 0.4))
+    out = np.interp(np.arange(int(SR * d)) * ratio, np.arange(len(out)), out)
+    return env(out, 0.001, min(0.2, d * 0.4))
 def flute(f, d, vib=5.2):
     t = T(d); ph = 2 * np.pi * f * t + 0.35 * np.sin(2 * np.pi * vib * t) * np.clip(t / 0.4, 0, 1)
     x = np.sin(ph) + 0.28 * np.sin(2 * ph) + 0.1 * np.sin(3 * ph) + 0.03 * low(rng.normal(size=len(t)), 5000)
@@ -100,6 +102,12 @@ def music():
     m2 = [(0, 77, 1.5), (1.5, 76, .5), (2, 74, 1), (3, 76, 1), (4, 74, 1), (5, 72, 1), (6, 71, 1), (7, 68, 1), (8, 71, 1), (9, 69, 3)]
     tune('music-menu', 66, 24, [D, G, D, A, Bm, G, A, D], ph(6, m1) + ph(18, m2) + ph(36, b1) + ph(48, a1), [0, 1, 2, 3, 2], 0.2)
 
+def check():
+    for n in (45, 62, 74, 81):
+        x = pluck(hz(n), 1.5, 0.5); X = np.abs(np.fft.rfft(x * np.hanning(len(x)), 1 << 19)); f = np.fft.rfftfreq(1 << 19, 1 / SR)
+        m = (f > hz(n) * 0.94) & (f < hz(n) * 1.06); cents = 1200 * np.log2(f[m][X[m].argmax()] / hz(n)); assert abs(cents) < 8, (n, cents)
+
 if __name__ == '__main__':
+    check()
     effects(); music()
     for f in sorted(os.listdir(OUT)): print(f, os.path.getsize(os.path.join(OUT, f)) // 1024, 'КБ')
