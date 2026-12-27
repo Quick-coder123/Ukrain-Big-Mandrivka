@@ -6,6 +6,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { BoardConfig, GameView, PlayerState } from '@shared/types';
 import { Dice } from '@client/animations/Dice';
 import { type Graphics, graphicsOf, useSettings } from '@client/game/settings';
+import { useGame } from '@client/game/store';
 import { Token } from '@client/tokens/Token';
 import { paintBoard } from './boardTexture';
 import { boardSize, slotOf } from './layout';
@@ -91,7 +92,7 @@ function Rig({ S, focus, follow, attract, resetKey, inset }: { S: number; focus:
   useEffect(() => { touched.current = false; camera.position.copy(home.pos); ctl.current?.target.copy(home.target); camera.lookAt(home.target); }, [home, camera, resetKey]);
   useEffect(() => { if (follow) touched.current = false; }, [focus?.[0], focus?.[1], follow]); // eslint-disable-line
   useFrame(({ clock }, dt) => {
-    if (attract) { const a = Math.sin(clock.elapsedTime * 0.09 + 0.7) * 0.55, wide = size.width > size.height; const d = S * (wide ? 0.98 : 1.25); camera.position.set(Math.sin(a) * d, S * 0.52, Math.cos(a) * d); camera.lookAt(wide ? new THREE.Vector3(Math.sin(a - Math.PI / 2) * S * 0.3, 0, Math.cos(a - Math.PI / 2) * S * 0.3) : new THREE.Vector3(0, -S * 0.12, 0)); return; }
+    if (attract) { const a = Math.sin(clock.elapsedTime * 0.09 + 0.7) * 0.55, wide = size.width > size.height; const d = S * (wide ? THREE.MathUtils.clamp((1.75 * size.height) / size.width, 0.98, 1.3) : 1.25); camera.position.set(Math.sin(a) * d, S * 0.52, Math.cos(a) * d); camera.lookAt(wide ? new THREE.Vector3(Math.sin(a - Math.PI / 2) * S * 0.3, 0, Math.cos(a - Math.PI / 2) * S * 0.3) : new THREE.Vector3(0, -S * 0.12, 0)); return; }
     const c = ctl.current;
     if (!c) return;
     if (!touched.current) {
@@ -104,13 +105,30 @@ function Rig({ S, focus, follow, attract, resetKey, inset }: { S: number; focus:
   });
   return null;
 }
+/** Повна частота — лише коли щось рухається; у спокої поле малюється рідше й заощаджує батарею. */
+const pace = { full: true };
+function Ticker({ idleFps }: { idleFps: number }) {
+  const invalidate = useThree(s => s.invalidate), el = useThree(s => s.gl.domElement), busy = useGame(s => s.busy), live = useRef(0);
+  useEffect(() => { live.current = performance.now() + (busy ? 1e12 : 1800); }, [busy]);
+  useEffect(() => {
+    let id = 0, last = 0;
+    const touch = () => { live.current = Math.max(live.current, performance.now() + 1500); };
+    const loop = (t: number) => { id = requestAnimationFrame(loop); pace.full = t < live.current; if (pace.full || t - last >= 1000 / idleFps - 2) { last = t; invalidate(); } };
+    for (const e of ['pointerdown', 'pointermove', 'wheel'] as const) el.addEventListener(e, touch, { passive: true });
+    id = requestAnimationFrame(loop);
+    return () => { cancelAnimationFrame(id); for (const e of ['pointerdown', 'pointermove', 'wheel'] as const) el.removeEventListener(e, touch); };
+  }, [invalidate, el, idleFps]);
+  return null;
+}
 /** Якщо кадрів бракує, зменшує роздільність; відновлює, коли запас з'явився. */
 function Adaptive({ max }: { max: number }) {
-  const set = useThree(s => s.setDpr), st = useRef({ n: 0, t: 0, dpr: max });
+  const set = useThree(s => s.setDpr), info = useThree(s => s.gl.info), st = useRef({ n: 0, t: 0, dpr: max });
   useEffect(() => { st.current = { n: 0, t: 0, dpr: max }; set(max); }, [max, set]);
+  // Лічильники рендера читають перевірки продуктивності.
+  useEffect(() => { (window as { __render?: unknown }).__render = info; }, [info]);
   useFrame((_, dt) => {
     const s = st.current;
-    if (dt > 0.5) return; // повернення з фону
+    if (dt > 0.5 || !pace.full) return; // повернення з фону або економний режим
     s.n++; s.t += dt;
     if (s.t < 2) return;
     const fps = s.n / s.t; s.n = s.t = 0;
@@ -133,7 +151,7 @@ export function BoardCanvas({ board, view, attract = false, players, onCell, res
   const focus = cur ? ((): [number, number] => { const s = slotOf(board, cur.pos); return [s.x, s.z]; })() : null, inner = S / 2 - 1.5;
   const same = (p: PlayerState) => list.filter(o => !o.bankrupt && o.pos === p.pos && o.inJail === p.inJail);
   return (
-    <Canvas flat key={`${g.antialias}/${g.shadows}`} shadows={g.shadows ? 'percentage' : false} dpr={g.dpr} gl={{ antialias: g.antialias, powerPreference: 'high-performance' }} camera={{ fov: 32, near: 0.5, far: 120, position: [0, 20, 12] }} style={{ touchAction: 'none' }} aria-label="Ігрове поле">
+    <Canvas flat frameloop="demand" key={`${g.antialias}/${g.shadows}`} shadows={g.shadows ? 'percentage' : false} dpr={g.dpr} gl={{ antialias: g.antialias, powerPreference: 'high-performance' }} camera={{ fov: 32, near: 0.5, far: 120, position: [0, 20, 12] }} style={{ touchAction: 'none' }} aria-label="Ігрове поле">
       <color attach="background" args={['#123f33']} />
       <fog attach="fog" args={['#123f33', S * 2.6, S * 5]} />
       <Environment />
@@ -151,6 +169,7 @@ export function BoardCanvas({ board, view, attract = false, players, onCell, res
       <Suspense fallback={null}><Dice mobile={g.mobile} shown={!!view?.dice} /></Suspense>
       {view && <Suspense fallback={null}><Pieces board={board} view={view} mobile={g.mobile} /></Suspense>}
       <Rig S={S} focus={focus} follow={follow} attract={attract} resetKey={resetKey} inset={inset} />
+      <Ticker idleFps={attract || !g.mobile ? 30 : 20} />
       <Adaptive max={g.dpr} />
     </Canvas>
   );

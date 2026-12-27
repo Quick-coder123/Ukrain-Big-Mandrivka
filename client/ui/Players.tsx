@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { worthOf } from '@server/economy/worth';
 import { ownedBy } from '@server/rules/queries';
 import { useGame } from '@client/game/store';
@@ -7,8 +8,14 @@ import { levelName, useTable } from './table';
 
 export function Players() {
   const { v, board, actor, sees, viewer } = useTable(), popups = useGame(s => s.popups), room = useGame(s => s.room), open = useGame(s => s.open);
+  const list = useRef<HTMLOListElement>(null);
+  // Того, хто вирішує, завжди видно — навіть у стрічці на телефоні.
+  useEffect(() => {
+    const li = list.current?.querySelector<HTMLElement>('.deciding'), box = list.current?.parentElement;
+    if (li && box) box.scrollTo({ left: li.parentElement!.offsetLeft - (box.clientWidth - li.offsetWidth) / 2, top: li.parentElement!.offsetTop - (box.clientHeight - li.offsetHeight) / 2, behavior: 'smooth' });
+  }, [actor]);
   return (
-    <ol className="players" aria-label="Гравці">
+    <ol ref={list} className={`players${v.players.length > 6 ? ' many' : ''}`} aria-label="Гравці">
       {v.players.map(p => {
         const seat = room?.seats.find(s => s.id === p.id), turn = v.phase !== 'over' && v.current === p.id && v.phase !== 'order', deciding = actor === p.id, w = worthOf(v, board, p.id);
         const status = p.bankrupt ? 'Банкрут' : p.inJail ? 'У в\'язниці' : seat && !seat.online && !seat.replaced ? 'Не в мережі' : seat?.replaced ? 'Грає бот' : deciding && !turn ? 'Вирішує' : turn ? 'Ходить' : p.bot ? levelName(p.bot.difficulty) : 'Очікує';

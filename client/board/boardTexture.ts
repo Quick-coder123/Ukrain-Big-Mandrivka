@@ -87,7 +87,7 @@ async function drawCell(c: Ctx, b: BoardConfig, i: number, u: number): Promise<v
       c.fillStyle = LINE; c.fillRect(-w / 2, Y(-d / 2 + band, u * 0.018), w, u * 0.018);
     }
     const top = -d / 2 + band, nameH = (g ? 0.3 : 0.42) * u, priceH = 0.23 * u, artH = d - band - nameH - priceH;
-    fitText(c, info.short, 0, Y(top + nameH / 2 + 0.02 * u), w * 0.92, (g ? 0.235 : 0.215) * u, 2);
+    fitText(c, g ? info.short.replace(/\u00ad/g, '').replace(/ /g, '\u00a0') : info.short, 0, Y(top + nameH / 2 + 0.02 * u), w * 0.92, (g ? 0.235 : 0.215) * u, g ? 1 : 2);
     cover(c, art, -w / 2, Y(top + nameH, artH), w, artH);
     fitText(c, money(assetPrice(b, cell.ref)), 0, Y(d / 2 - priceH / 2 + 0.01 * u), w * 0.92, 0.2 * u, 1, INK, 800);
   } else {

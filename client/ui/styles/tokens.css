@@ -4,7 +4,7 @@
   --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
 }
 *, *::before, *::after { box-sizing: border-box; }
-html { background: var(--deep); color: var(--ink); font: 500 16px/1.45 var(--body); -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+html { scroll-padding: 12px 0 calc(116px + var(--sb)); background: var(--deep); color: var(--ink); font: 500 16px/1.45 var(--body); -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 body { margin: 0; min-height: 100dvh; overflow-x: hidden; }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; } ul, ol { list-style: none; }
 h1, h2 { font-family: var(--display); line-height: 1.15; text-wrap: balance; } h2 { font-size: 1.12rem; font-weight: 800; } h3 { font-size: 1rem; font-weight: 800; }

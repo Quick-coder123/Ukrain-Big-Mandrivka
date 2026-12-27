@@ -33,7 +33,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
 }
 export const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => <div className="field"><div className="field-label">{label}</div>{children}{hint && <p className="hint">{hint}</p>}</div>;
 export function Range({ label, value, min = 0, max, step = 1, onChange, format }: { label: string; value: number; min?: number; max: number; step?: number; onChange: (v: number) => void; format?: (v: number) => string }) {
-  return <label className="range"><span>{label}</span><output>{format ? format(value) : value}</output><input type="range" min={min} max={max} step={step} value={value} style={{ '--p': `${max > min ? ((value - min) / (max - min)) * 100 : 0}%` } as React.CSSProperties} onChange={e => onChange(+e.target.value)} /></label>;
+  return <div className="range"><span aria-hidden>{label}</span><output>{format ? format(value) : value}</output><input type="range" aria-label={label} aria-valuetext={format?.(value)} min={min} max={max} step={step} value={value} style={{ '--p': `${max > min ? ((value - min) / (max - min)) * 100 : 0}%` } as React.CSSProperties} onChange={e => onChange(+e.target.value)} /></div>;
 }
 export function Switch({ label, hint, on, onChange }: { label: string; hint?: string; on: boolean; onChange: (v: boolean) => void }) {
   return <label className="switch"><input type="checkbox" role="switch" checked={on} onChange={e => { audio.play('click'); onChange(e.target.checked); }} /><i aria-hidden /><span>{label}{hint && <small>{hint}</small>}</span></label>;

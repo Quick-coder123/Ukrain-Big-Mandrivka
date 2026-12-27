@@ -3,6 +3,7 @@ import type { BotProfile, GameAction, GameState, PlayerId, TokenId } from '@shar
 import type { ChatLine, RoomView, ServerMessage } from '@shared/types/network';
 import type { ClientMessage, RoomSettings } from '@shared/schemas';
 import { BOARDS, boardForPlayers } from '@shared/config';
+import { showTime } from '@shared/constants/pace';
 import { BOT_NAMES, BOT_STYLES, PLAYER_COLORS, TOKENS } from '@shared/constants';
 import { RuleError, applyAction, createGame, finishByTime, viewOf } from '@server/game-engine/engine';
 import { cryptoRng } from '@server/game-engine/rng';
@@ -36,6 +37,8 @@ export class Room {
   private decisionAt: number | null = null;
   private lastTick = Date.now();
   private closed = false;
+  /** Скільки клієнти ще показуватимуть останній хід. */
+  private showMs = 0;
 
   constructor(public d: RoomSnapshot, private store: Store, private timing: RoomTiming = ROOM_TIMING) {
     if (d.status === 'playing') {
@@ -195,6 +198,7 @@ export class Room {
     const draft: RoomSnapshot = { ...this.d, status, game: next, updatedAt: Date.now(), seats: this.d.seats.map(s => (s === seat && processed ? { ...s, processed } : s)) };
     await this.store.save(draft);
     this.d = draft;
+    this.showMs = showTime(next.events.slice(before.events.length));
     if (status === 'over') this.stopTimers(); else this.resetDecision();
     this.broadcast({ t: 'update', view: viewOf(next), events: next.events.slice(before.events.length), ledger: next.ledger.slice(before.ledger.length), room: this.view() });
     this.schedule();
@@ -240,9 +244,9 @@ export class Room {
       const view = viewOf(cur);
       try { await this.commit(id, decide(view, id, bot, cryptoRng)); }
       catch (e) { if (!(e instanceof RuleError)) throw e; await this.commit(id, autoAction(view, id, cryptoRng)); }
-    }).catch(e => { console.error('Помилка ходу бота', this.d.code, e); }), this.timing.botMs);
+    }).catch(e => { console.error('Помилка ходу бота', this.d.code, e); }), this.timing.botMs * (1 + this.showMs / ROOM_TIMING.botMs));
   }
-  private resetDecision(): void { this.decisionAt = this.d.settings.turnSeconds ? Date.now() + this.d.settings.turnSeconds * 1000 : null; }
+  private resetDecision(): void { this.decisionAt = this.d.settings.turnSeconds ? Date.now() + this.d.settings.turnSeconds * 1000 + this.showMs : null; }
   private startClock(): void {
     this.lastTick = Date.now();
     this.resetDecision();
