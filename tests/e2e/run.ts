@@ -22,10 +22,11 @@ const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch:
 const ok = (cond: unknown, what: string): void => { if (!cond) throw new Error(what); };
 const errors: string[] = [];
 const scope = new AsyncLocalStorage<{ browser: any; open: Set<any> }>();
-async function page(ctx: any, opts: { save?: string; speed?: number; path?: string; quality?: string } = {}): Promise<any> {
+async function page(ctx: any, opts: { save?: string; speed?: number; path?: string; quality?: string; dialog?: 'accept' | 'dismiss' } = {}): Promise<any> {
   const w = scope.getStore()!, c = await w.browser.newContext({ serviceWorkers: 'block', ...ctx }), p = await c.newPage();
   w.open.add(c); c.on('close', () => w.open.delete(c));
   p.setDefaultTimeout(15000);
+  if (opts.dialog) p.on('dialog', (d: any) => d[opts.dialog!]());
   p.on('pageerror', (e: Error) => errors.push(e.message));
   p.on('console', (m: any) => { if (m.type() === 'error' && !/WebSocket|ERR_INTERNET/.test(m.text())) errors.push(m.text()); });
   await c.addInitScript(([s, speed, quality]: any) => { if (location.protocol === 'about:' || sessionStorage.getItem('ready')) return; sessionStorage.setItem('ready', '1'); localStorage.setItem('mandrivka.settings', JSON.stringify({ state: { quality, speed }, version: 0 })); if (s) localStorage.setItem('mandrivka.local', s); }, [opts.save ?? null, opts.speed ?? 3, opts.quality ?? 'low']);
@@ -92,7 +93,8 @@ const tests: Record<string, () => Promise<void>> = {
     const id = await a.evaluate(() => JSON.parse(localStorage.getItem('mandrivka.local')!).id), sent = a.waitForResponse((r: any) => r.url().includes(`/api/saves/${id}`) && r.request().method() === 'PUT' && r.ok());
     await step(a); await sent; await a.waitForTimeout(6000);
     const last = await saved(a), key = await a.evaluate(() => localStorage.getItem('mandrivka.key')); await a.context().close(); // раптове закриття
-    const b = await page(PHONE, { path: `#key=${key}` }); ok(!b.url().includes(key), 'Ключ лишився в адресі');
+    const no = await page(PHONE, { path: `#key=${key}`, dialog: 'dismiss' }); await btn(no, /Проти комп/).waitFor(); ok(await no.evaluate(() => localStorage.getItem('mandrivka.key')) !== key, 'Ключ прийнято без згоди'); await no.context().close();
+    const b = await page(PHONE, { path: `#key=${key}`, dialog: 'accept' }); ok(!b.url().includes(key), 'Ключ лишився в адресі');
     await btn(b, /Продовжити партію, хід/).click(); await b.locator('.players').waitFor();
     const got = await saved(b); ok(got.version >= last.version - 8 && got.players[0].name === last.players[0].name, `Повернулася версія ${got.version}, була ${last.version}`);
     await btn(b, 'Меню').click().catch(() => undefined);

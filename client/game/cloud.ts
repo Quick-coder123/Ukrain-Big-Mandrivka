@@ -22,6 +22,11 @@ export function adoptKey(): boolean {
   if (!k) return false;
   history.replaceState(null, '', location.pathname + location.search);
   if (!deviceKey.safeParse(k).success) return false;
+  const old = get(KEY);
+  if (old === k) return false;
+  // Чуже посилання підмінило б гравця, і його власник бачив би партії. Тому лише за згодою, а попередній ключ лишаємо.
+  if (!confirm('Перенести на цей пристрій партії та налаштування з посилання?\n\nПогоджуйтеся, лише якщо ви самі скопіювали його на своєму пристрої. Той, хто має це посилання, матиме доступ і до ваших наступних партій.')) return false;
+  if (old) put(`${KEY}.old`, old);
   memo = k; put(KEY, k); put(AT, '0');
   return true;
 }
