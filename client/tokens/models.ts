@@ -34,3 +34,5 @@ export function useParts(id: ModelId, mobile: boolean): { geometry: THREE.Buffer
     return out;
   }, [gltf]);
 }
+/** Моделі партії починають вантажитися ще в меню, щоб поле з'являлося одразу цілим. */
+export function preloadModels(mobile: boolean): void { for (const id of ['house', 'hotel', 'dice-ivory', 'dice-azure'] as const) useLoader.preload(GLTFLoader, url(id, mobile)); }

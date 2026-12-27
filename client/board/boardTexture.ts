@@ -110,11 +110,11 @@ function corner(c: Ctx, cell: CellDef, w: number): void {
     c.fillStyle = '#b4302a'; c.fill(p); label('+2 000 ₴', w * 0.38, w * 0.15);
   } else if (cell.type === 'jail') {
     c.fillStyle = '#e9dcc0'; c.fillRect(-w / 2, -w / 2, w, w);
-    c.fillStyle = '#6d7f86'; c.fillRect(-w * 0.28, -w / 2, w * 0.78, w * 0.74); c.fillStyle = '#c7d4d6'; c.fillRect(-w * 0.2, -w * 0.42, w * 0.62, w * 0.58);
+    c.fillStyle = '#6d7f86'; c.fillRect(-w * 0.28, -w / 2, w * 0.78, w * 0.8); c.fillStyle = '#c7d4d6'; c.fillRect(-w * 0.2, -w * 0.42, w * 0.62, w * 0.58);
     c.fillStyle = '#3b4a50'; for (let i = 0; i < 6; i++) c.fillRect(-w * 0.18 + i * w * 0.112, -w * 0.42, w * 0.03, w * 0.58);
     c.fillRect(-w * 0.2, -w * 0.16, w * 0.62, w * 0.035);
-    label('В\'язниця', w * 0.2, w * 0.13, '#fff');
-    label('Лише відвідини', w * 0.38, w * 0.14);
+    label('В\'язниця', w * 0.235, w * 0.12, '#fff');
+    label('Лише відвідини', w * 0.4, w * 0.13);
   } else if (cell.type === 'parking') {
     c.fillStyle = '#d5e8cf'; c.fillRect(-w / 2, -w / 2, w, w); c.fillStyle = '#2f6fae'; c.beginPath(); c.roundRect(-w * 0.24, -w * 0.3, w * 0.48, w * 0.48, w * 0.07); c.fill();
     c.font = `800 ${w * 0.34}px ${DISPLAY}`; c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('P', w * 0.01, -w * 0.045); label('Безкоштовна', -w * 0.39, w * 0.14); label('стоянка', w * 0.31, w * 0.16);
@@ -151,7 +151,7 @@ function centre(c: Ctx, b: BoardConfig, u: number): void {
   c.lineCap = c.lineJoin = 'round'; c.strokeStyle = '#3f9ad6'; c.lineWidth = n * 0.0105; c.beginPath(); map.dnipro.forEach(([x, y], i) => (i ? c.lineTo(ox + x * k, oy + y * k) : c.moveTo(ox + x * k, oy + y * k))); c.stroke(); c.strokeStyle = '#8fd0f2'; c.lineWidth = n * 0.004; c.stroke();
   c.restore();
   c.strokeStyle = '#fff3cf'; c.lineWidth = n * 0.0042; c.stroke(land);
-  const show: [keyof typeof map.cities, string, CanvasTextAlign][] = [['kyiv', 'Київ', 'right'], ['lviv', 'Львів', 'left'], ['odesa', 'Одеса', 'right'], ['kharkiv', 'Харків', 'right'], ['dnipro', 'Дніпро', 'left'], ['simferopol', 'Сімферополь', 'left'], ['donetsk', 'Донецьк', 'right'], ['luhansk', 'Луганськ', 'right'], ['chernihiv', 'Чернігів', 'left'], ['vinnytsia', 'Вінниця', 'left'], ['uzhhorod', 'Ужгород', 'left'], ['zaporizhzhia', 'Запоріжжя', 'left']];
+  const show: [keyof typeof map.cities, string, CanvasTextAlign][] = [['kyiv', 'Київ', 'right'], ['lviv', 'Львів', 'left'], ['odesa', 'Одеса', 'right'], ['kharkiv', 'Харків', 'right'], ['dnipro', 'Дніпро', 'left'], ['simferopol', 'Сімферополь', 'left'], ['donetsk', 'Донецьк', 'right'], ['luhansk', 'Луганськ', 'right'], ['chernihiv', 'Чернігів', 'left'], ['vinnytsia', 'Вінниця', 'left'], ['uzhhorod', 'Ужгород', 'left'], ['zaporizhzhia', 'Запоріжжя', 'right']];
   for (const [id, name, al] of show) {
     const [x, y] = map.cities[id], X = ox + x * k, Y = oy + y * k, cap = id === 'kyiv', r = n * (cap ? 0.0095 : 0.0062);
     c.fillStyle = '#fff'; c.beginPath(); c.arc(X, Y, r * 1.5, 0, 7); c.fill(); c.fillStyle = cap ? '#c8232c' : '#4a3322'; c.beginPath(); c.arc(X, Y, r, 0, 7); c.fill();

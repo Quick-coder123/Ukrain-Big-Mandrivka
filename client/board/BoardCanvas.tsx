@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, type ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -39,7 +39,7 @@ function Board({ b, g, onCell }: { b: BoardConfig; g: Graphics; onCell?: (i: num
   return (
     <group>
       <mesh position-y={-0.16} receiveShadow castShadow><boxGeometry args={[S + 0.7, 0.3, S + 0.7]} /><meshStandardMaterial color="#5b3620" roughness={0.55} /></mesh>
-      <mesh position-y={-0.02}><boxGeometry args={[S + 0.22, 0.05, S + 0.22]} /><meshStandardMaterial color="#d8a840" metalness={0.75} roughness={0.35} /></mesh>
+      <mesh position-y={-0.02}><boxGeometry args={[S + 0.22, 0.05, S + 0.22]} /><meshStandardMaterial color="#3a2314" roughness={0.6} /></mesh>
       <mesh rotation-x={-Math.PI / 2} position-y={0.018} receiveShadow
         onClick={e => { if (e.delta > 8) return; const i = cellAt(e); if (i !== null) onCell?.(i); }}
         onPointerMove={onCell && !g.mobile ? e => setHover(cellAt(e)) : undefined} onPointerOut={() => setHover(null)}>
@@ -51,28 +51,38 @@ function Board({ b, g, onCell }: { b: BoardConfig; g: Graphics; onCell?: (i: num
 }
 /** Стосик карток у центрі поля. */
 function Deck({ x, z, color, edge, count }: { x: number; z: number; color: string; edge: string; count: number }) {
-  const h = 0.05 + count * 0.014;
+  const h = 0.04 + count * 0.008;
   return <group position={[x, 0.02, z]} rotation-y={x < 0 ? 0.32 : -0.32}><mesh position-y={h / 2} castShadow receiveShadow><boxGeometry args={[1.02, h, 0.7]} /><meshStandardMaterial color="#fbf3dc" roughness={0.8} /></mesh><mesh position-y={h + 0.008} castShadow><boxGeometry args={[1.04, 0.016, 0.72]} /><meshStandardMaterial color={color} roughness={0.45} /></mesh><mesh position-y={h + 0.018} rotation-x={-Math.PI / 2} rotation-z={Math.PI / 4}><planeGeometry args={[0.28, 0.28]} /><meshStandardMaterial color={edge} roughness={0.5} /></mesh></group>;
 }
 
-function Rig({ S, focus, follow, attract, resetKey }: { S: number; focus: [number, number] | null; follow: boolean; attract: boolean; resetKey: number }) {
-  const { camera, gl, size } = useThree(), ctl = useRef<OrbitControls | null>(null), touched = useRef(false), goal = useRef(new THREE.Vector3()), eye = useRef(new THREE.Vector3());
+/** Ділянка полотна, не закрита панелями, px. Поле вписується саме в неї. */
+export interface Inset { left: number; right: number; top: number; bottom: number }
+const NO_INSET: Inset = { left: 0, right: 0, top: 0, bottom: 0 };
+
+function Rig({ S, focus, follow, attract, resetKey, inset }: { S: number; focus: [number, number] | null; follow: boolean; attract: boolean; resetKey: number; inset: Inset }) {
+  const { camera, gl, size: full } = useThree(), { left, top } = inset, width = Math.max(80, full.width - left - inset.right), height = Math.max(80, full.height - top - inset.bottom), size = useMemo(() => ({ width, height }), [width, height]), ctl = useRef<OrbitControls | null>(null), touched = useRef(false), goal = useRef(new THREE.Vector3()), eye = useRef(new THREE.Vector3());
   const home = useMemo(() => {
-    const cam = camera as THREE.PerspectiveCamera, aspect = size.width / size.height, tilt = aspect < 1.05 ? 0.3 : 0.58; // телефон — погляд майже згори
+    const cam = camera as THREE.PerspectiveCamera, aspect = size.width / size.height, tilt = aspect < 1.05 ? 0.14 : 0.5; // телефон — погляд майже згори
     const half = (S + 0.9) / 2, dir = new THREE.Vector3(0, Math.cos(tilt), Math.sin(tilt));
     // Найменша відстань, за якої всі чотири кути поля в кадрі.
     let d = 5;
-    const probe = cam.clone(); probe.aspect = aspect; probe.updateProjectionMatrix();
+    const probe = cam.clone(); probe.clearViewOffset(); probe.aspect = aspect; probe.updateProjectionMatrix();
     for (; d < 80; d += 0.25) {
       probe.position.copy(dir).multiplyScalar(d); probe.position.z += 0.15; probe.lookAt(0, 0, 0.15); probe.updateMatrixWorld();
       if ([[1, 1], [-1, 1], [1, -1], [-1, -1]].every(([x, z]) => { const p = new THREE.Vector3(x * half, 0.25, z * half).project(probe); return Math.abs(p.x) < 0.985 && Math.abs(p.y) < 0.97; })) break;
     }
     return { pos: dir.multiplyScalar(d).add(new THREE.Vector3(0, 0, 0.15)), target: new THREE.Vector3(0, 0, 0.15), d };
   }, [camera, size.width, size.height, S]);
+  useLayoutEffect(() => {
+    const cam = camera as THREE.PerspectiveCamera & { manual?: boolean };
+    cam.manual = true; // пропорції рахуємо самі, з урахуванням панелей
+    cam.setViewOffset(size.width, size.height, -left, -top, full.width, full.height);
+    cam.aspect = size.width / size.height; cam.updateProjectionMatrix();
+  }, [camera, size, left, top, full.width, full.height]);
   useEffect(() => {
     if (attract) return;
     const c = new OrbitControls(camera, gl.domElement);
-    c.enableDamping = true; c.dampingFactor = 0.12; c.minPolarAngle = 0.05; c.maxPolarAngle = 1.2; c.minDistance = 4; c.maxDistance = home.d * 1.25; c.screenSpacePanning = false; c.zoomSpeed = 0.8;
+    c.enableDamping = true; c.dampingFactor = 0.12; c.minPolarAngle = 0.05; c.maxPolarAngle = 1.2; c.minDistance = 4; c.maxDistance = home.d * 1.25; c.screenSpacePanning = false; c.zoomSpeed = 0.8; c.zoomToCursor = true;
     c.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }; c.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
     c.addEventListener('start', () => { touched.current = true; });
     ctl.current = c;
@@ -81,7 +91,7 @@ function Rig({ S, focus, follow, attract, resetKey }: { S: number; focus: [numbe
   useEffect(() => { touched.current = false; camera.position.copy(home.pos); ctl.current?.target.copy(home.target); camera.lookAt(home.target); }, [home, camera, resetKey]);
   useEffect(() => { if (follow) touched.current = false; }, [focus?.[0], focus?.[1], follow]); // eslint-disable-line
   useFrame(({ clock }, dt) => {
-    if (attract) { const a = clock.elapsedTime * 0.07 + 0.5, wide = size.width > size.height; const d = S * (wide ? 0.98 : 1.25); camera.position.set(Math.sin(a) * d, S * 0.52, Math.cos(a) * d); camera.lookAt(wide ? new THREE.Vector3(Math.sin(a - Math.PI / 2) * S * 0.3, 0, Math.cos(a - Math.PI / 2) * S * 0.3) : new THREE.Vector3(0, -S * 0.12, 0)); return; }
+    if (attract) { const a = Math.sin(clock.elapsedTime * 0.09 + 0.7) * 0.55, wide = size.width > size.height; const d = S * (wide ? 0.98 : 1.25); camera.position.set(Math.sin(a) * d, S * 0.52, Math.cos(a) * d); camera.lookAt(wide ? new THREE.Vector3(Math.sin(a - Math.PI / 2) * S * 0.3, 0, Math.cos(a - Math.PI / 2) * S * 0.3) : new THREE.Vector3(0, -S * 0.12, 0)); return; }
     const c = ctl.current;
     if (!c) return;
     if (!touched.current) {
@@ -111,24 +121,24 @@ function Adaptive({ max }: { max: number }) {
 }
 function Environment() {
   const { gl, scene } = useThree();
-  useEffect(() => { const p = new THREE.PMREMGenerator(gl), e = p.fromScene(new RoomEnvironment(), 0.04).texture; scene.environment = e; scene.environmentIntensity = 0.42; p.dispose(); return () => { scene.environment = null; e.dispose(); }; }, [gl, scene]);
+  useEffect(() => { const p = new THREE.PMREMGenerator(gl), e = p.fromScene(new RoomEnvironment(), 0.04).texture; scene.environment = e; scene.environmentIntensity = 0.32; p.dispose(); return () => { scene.environment = null; e.dispose(); }; }, [gl, scene]);
   return null;
 }
 export function supportsWebGL(): boolean { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } }
 
-interface Props { board: BoardConfig; view?: GameView | null; attract?: boolean; players?: PlayerState[]; onCell?: (i: number) => void; resetKey?: number }
-export function BoardCanvas({ board, view, attract = false, players, onCell, resetKey = 0 }: Props) {
+interface Props { board: BoardConfig; view?: GameView | null; attract?: boolean; players?: PlayerState[]; onCell?: (i: number) => void; resetKey?: number; inset?: Inset }
+export function BoardCanvas({ board, view, attract = false, players, onCell, resetKey = 0, inset = NO_INSET }: Props) {
   const { quality, shadows, follow, reducedMotion } = useSettings(), g = useMemo(() => graphicsOf(quality, shadows), [quality, shadows]);
   const S = boardSize(board), list = view?.players ?? players ?? [], cur = view?.players.find(p => p.id === view.current);
   const focus = cur ? ((): [number, number] => { const s = slotOf(board, cur.pos); return [s.x, s.z]; })() : null, inner = S / 2 - 1.5;
   const same = (p: PlayerState) => list.filter(o => !o.bankrupt && o.pos === p.pos && o.inJail === p.inJail);
   return (
-    <Canvas key={`${g.antialias}/${g.shadows}`} shadows={g.shadows ? 'percentage' : false} dpr={g.dpr} gl={{ antialias: g.antialias, powerPreference: 'high-performance' }} camera={{ fov: 32, near: 0.5, far: 120, position: [0, 20, 12] }} style={{ touchAction: 'none' }} aria-label="Ігрове поле">
+    <Canvas flat key={`${g.antialias}/${g.shadows}`} shadows={g.shadows ? 'percentage' : false} dpr={g.dpr} gl={{ antialias: g.antialias, powerPreference: 'high-performance' }} camera={{ fov: 32, near: 0.5, far: 120, position: [0, 20, 12] }} style={{ touchAction: 'none' }} aria-label="Ігрове поле">
       <color attach="background" args={['#123f33']} />
       <fog attach="fog" args={['#123f33', S * 2.6, S * 5]} />
       <Environment />
-      <hemisphereLight args={['#fff6e0', '#2a4a3d', 0.75]} />
-      <directionalLight position={[S * 0.45, S * 1.1, S * 0.35]} intensity={2.1} color="#fff0d6" castShadow={g.shadows} shadow-mapSize={g.mobile ? [1024, 1024] : [2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
+      <hemisphereLight args={['#fff6e0', '#2a4a3d', 0.62]} />
+      <directionalLight position={[S * 0.45, S * 1.1, S * 0.35]} intensity={1.75} color="#fff0d6" castShadow={g.shadows} shadow-mapSize={g.mobile ? [1024, 1024] : [2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
         <orthographicCamera attach="shadow-camera" args={[-S * 0.75, S * 0.75, S * 0.75, -S * 0.75, 0.5, S * 3]} />
       </directionalLight>
       <mesh rotation-x={-Math.PI / 2} position-y={-0.32} receiveShadow><planeGeometry args={[S * 9, S * 9]} /><meshStandardMaterial color="#1a5444" roughness={0.95} /></mesh>
@@ -140,7 +150,7 @@ export function BoardCanvas({ board, view, attract = false, players, onCell, res
       </Suspense>
       <Suspense fallback={null}><Dice mobile={g.mobile} shown={!!view?.dice} /></Suspense>
       {view && <Suspense fallback={null}><Pieces board={board} view={view} mobile={g.mobile} /></Suspense>}
-      <Rig S={S} focus={focus} follow={follow} attract={attract} resetKey={resetKey} />
+      <Rig S={S} focus={focus} follow={follow} attract={attract} resetKey={resetKey} inset={inset} />
       <Adaptive max={g.dpr} />
     </Canvas>
   );

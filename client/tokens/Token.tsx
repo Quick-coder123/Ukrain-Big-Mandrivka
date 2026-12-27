@@ -8,7 +8,7 @@ import { slotOf, tokenSpot } from '@client/board/layout';
 import { useModel } from './models';
 
 export const SURFACE = 0.02;
-const SCALE = 0.62;
+const SCALE = 0.74;
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 const R_TIME: Record<Reaction, number> = { land: 0.45, buy: 0.9, gain: 0.6, pay: 0.55, bankrupt: 1.3, win: 2.4 };
 /** Фішка дивиться за напрямком руху й трохи до глядача. */

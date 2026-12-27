@@ -19,7 +19,7 @@ export interface Popup { id: number; player: PlayerId; amount: number }
 export interface CardShow { player: PlayerId; card: string; done: () => void; auto: boolean }
 
 interface Store {
-  screen: Screen; dialog: Dialog | null; session: Session | null;
+  screen: Screen; createMode: 'bots' | 'local' | 'online'; dialog: Dialog | null; session: Session | null;
   /** Стан, показаний на екрані; може відставати від отриманого, доки триває анімація. */
   view: GameView | null; busy: boolean; pending: boolean;
   events: GameEvent[]; ledger: Transaction[]; room: RoomView | null; roomAt: number; chat: ChatLine[]; unread: number; connection: 'ok' | 'lost' | 'connecting';
@@ -32,7 +32,7 @@ interface Store {
 }
 let n = 0;
 export const useGame = create<Store>()(set => ({
-  screen: 'menu', dialog: null, session: null, view: null, busy: false, pending: false, events: [], ledger: [], room: null, roomAt: 0, chat: [], unread: 0, connection: 'ok',
+  screen: 'menu', createMode: 'bots', dialog: null, session: null, view: null, busy: false, pending: false, events: [], ledger: [], room: null, roomAt: 0, chat: [], unread: 0, connection: 'ok',
   mine: [], viewer: null, hideFinance: false, timeLeft: null, card: null, popups: [], toast: null,
   set: p => set(p),
   open: dialog => set({ dialog }),

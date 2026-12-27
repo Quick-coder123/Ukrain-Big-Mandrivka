@@ -25,8 +25,8 @@ function Buildings({ model, items, max, mobile }: { model: ModelId; items: Item[
 function labelTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = 256; c.height = 384;
   const x = c.getContext('2d')!;
-  x.fillStyle = 'rgba(40,28,20,.66)'; x.fillRect(0, 0, 256, 384);
-  x.translate(128, 192); x.rotate(-0.5); x.fillStyle = '#c8232c'; x.fillRect(-150, -34, 300, 68); x.fillStyle = '#fff'; x.font = '800 44px "Sofia Sans Extra Condensed", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('ЗАСТАВА', 0, 3);
+  x.fillStyle = 'rgba(40,28,20,.46)'; x.fillRect(0, 0, 256, 384);
+  x.translate(128, 250); x.rotate(-0.32); x.fillStyle = '#c8232c'; x.fillRect(-150, -34, 300, 68); x.fillStyle = '#fff'; x.font = '800 44px "Sofia Sans Extra Condensed", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('ЗАСТАВА', 0, 3);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
@@ -40,10 +40,10 @@ export function Pieces({ board, view, mobile }: { board: BoardConfig; view: Game
       if (!a || !a.owner) return;
       const s = slotOf(board, i), color = view.players.find(p => p.id === a.owner)!.color;
       const put = (lx: number, lz: number, y: number, k: number): Item => { const [x, z] = toWorld(s, lx, lz); return { x, y, z, rot: s.rot, s: k, color }; };
-      owned.push(put(0, CORNER / 2 - 0.045, SURFACE, 1));
+      owned.push(put(0, CORNER / 2 + 0.06, 0.05, 1));
       if (a.mortgaged) pawned.push(put(0, 0.1, SURFACE + 0.006, 1));
-      const band = -CORNER / 2 + 0.135;
-      if (a.level === 5) hotels.push(put(0, band, SURFACE, 0.3)); else for (let h = 0; h < a.level; h++) houses.push(put((h - (a.level - 1) / 2) * 0.235, band, SURFACE, 0.215));
+      const band = -CORNER / 2 + 0.11;
+      if (a.level === 5) hotels.push(put(0, band, SURFACE, 0.25)); else for (let h = 0; h < a.level; h++) houses.push(put((h - (a.level - 1) / 2) * 0.235, band, SURFACE, 0.2));
     });
     return { houses, hotels, owned, pawned };
   }, [board, view.assets, view.players]);
