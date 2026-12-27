@@ -132,7 +132,7 @@ function Adaptive({ max }: { max: number }) {
     s.n++; s.t += dt;
     if (s.t < 2) return;
     const fps = s.n / s.t; s.n = s.t = 0;
-    const next = fps < 32 ? Math.max(0.6, s.dpr * 0.82) : fps > 56 ? Math.min(max, s.dpr * 1.1) : s.dpr;
+    const next = fps < 32 ? Math.max(Math.min(1, max), s.dpr * 0.82) : fps > 56 ? Math.min(max, s.dpr * 1.1) : s.dpr;
     if (Math.abs(next - s.dpr) > 0.04) { s.dpr = next; set(next); }
   });
   return null;

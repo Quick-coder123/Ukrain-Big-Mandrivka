@@ -43,4 +43,4 @@
   .player { grid-template: 'tok name' auto 'tok cash' auto / 32px minmax(0, 1fr); padding: 5px 8px 5px 12px; } .player .token-img { width: 32px !important; height: 32px !important; } .player-meta, .player-status { display: none; } .player-name { font-size: .85rem; } .player-cash { font-size: .92rem; } .ticker { margin-top: 8px; font-size: .82rem; color: var(--ink-2); }
 }
 @media (max-width: 370px) { .g-tools { gap: 4px; padding: 0 6px; justify-content: space-between; } .g-tools .round { display: none; } }
-@media (max-height: 640px) and (orientation: portrait) { .g-actions { max-height: 52dvh; min-height: 0; padding-top: 11px; } .auction .bidders, .auction > .note:last-child, .g-actions .ticker { display: none; } .act-block { gap: 7px; } .act-grid .btn { min-height: 42px; } .btn-big { min-height: 48px; } }
+@media (max-height: 700px) and (max-width: 640px) and (orientation: portrait) { .g-actions { max-height: 52dvh; min-height: 0; padding-top: 11px; } .auction .bidders, .auction > .note:last-child, .g-actions .ticker { display: none; } .act-block { gap: 7px; } .act-grid .btn { min-height: 42px; } .btn-big { min-height: 48px; } }

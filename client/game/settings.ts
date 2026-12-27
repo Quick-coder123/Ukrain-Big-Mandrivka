@@ -20,7 +20,7 @@ export function graphicsOf(q: Quality, shadows: boolean): Graphics {
   const touch = isTouch(), cores = navigator.hardwareConcurrency || 4, mem = (navigator as { deviceMemory?: number }).deviceMemory ?? 4;
   const real = q !== 'auto' ? q : touch ? (cores >= 6 ? 'medium' : 'low') : cores <= 4 || mem < 4 ? 'medium' : 'high';
   const px = window.devicePixelRatio || 1;
-  return real === 'low' ? { mobile: true, dpr: Math.min(1, px), shadows: false, texture: 2048, antialias: false }
+  return real === 'low' ? { mobile: true, dpr: Math.min(1.25, px), shadows: false, texture: 2048, antialias: false }
     : real === 'medium' ? { mobile: touch, dpr: Math.min(1.75, px), shadows, texture: touch ? 2048 : 4096, antialias: true }
     : { mobile: false, dpr: Math.min(2, px), shadows, texture: 4096, antialias: true };
 }
