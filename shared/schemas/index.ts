@@ -35,10 +35,28 @@ export const roomSettings = z.strictObject({
 });
 export type RoomSettings = z.infer<typeof roomSettings>;
 
+/** Таємний ключ пристрою: дає доступ до партій і місць гравця. */
+export const deviceKey = z.string().regex(/^[A-Za-z0-9_-]{32,80}$/);
+export const saveId = z.string().regex(/^[A-Za-z0-9-]{8,64}$/);
+/** Налаштування гравця, що зберігаються на сервері. */
+export const playerSettings = z.strictObject({
+  at: z.number().int().min(0),
+  settings: z.object({
+    music: z.number().min(0).max(1), effects: z.number().min(0).max(1), muted: z.boolean(), quality: z.enum(['auto', 'low', 'medium', 'high']), shadows: z.boolean(),
+    speed: z.union([z.literal(1), z.literal(1.75), z.literal(3)]), follow: z.boolean(), reducedMotion: z.boolean(), name: z.string().max(18), rules: roomSettings.nullable(),
+  }).partial(),
+});
+export type SyncedSettings = z.infer<typeof playerSettings>['settings'];
+/** Збережена партія. Перевіряємо лише потрібне для опису: повертається вона тільки власникові. */
+export const saveFile = z.object({
+  v: z.literal(1), id: saveId,
+  state: z.object({ version: z.number().int().min(0), turn: z.number().int().min(0), players: z.array(z.object({ name: z.string().max(18), bot: z.unknown() })).min(2).max(8) }),
+});
+
 const id = z.string().min(8).max(64);
 export const clientMessage = z.discriminatedUnion('t', [
-  z.strictObject({ t: z.literal('create'), name: playerName, settings: roomSettings }),
-  z.strictObject({ t: z.literal('join'), code: roomCode, name: playerName }),
+  z.strictObject({ t: z.literal('create'), name: playerName, settings: roomSettings, key: deviceKey.optional() }),
+  z.strictObject({ t: z.literal('join'), code: roomCode, name: playerName, key: deviceKey.optional() }),
   z.strictObject({ t: z.literal('resume'), code: roomCode, secret: z.string().min(20).max(80), ledgerFrom: z.number().int().min(0).optional() }),
   z.strictObject({ t: z.literal('settings'), settings: roomSettings }),
   z.strictObject({ t: z.literal('token'), token }),

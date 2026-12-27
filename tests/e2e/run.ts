@@ -87,6 +87,26 @@ const tests: Record<string, () => Promise<void>> = {
     for (let i = 0; i < 40 && (await cashShown(a)).join() !== (await cashShown(b)).join(); i++) await a.waitForTimeout(200);
     ok((await cashShown(a)).join() === (await cashShown(b)).join(), 'Клієнти бачать різні баланси');
   },
+  async 'хмара: партія з ботами переживає закриття й інший пристрій'() {
+    const s = find(2, x => x.phase === 'preRoll' && x.turn > 8 && x.turn < 40 && L(x).roll), a = await resume(s, PC);
+    const id = await a.evaluate(() => JSON.parse(localStorage.getItem('mandrivka.local')!).id), sent = a.waitForResponse((r: any) => r.url().includes(`/api/saves/${id}`) && r.request().method() === 'PUT' && r.ok());
+    await step(a); await sent; await a.waitForTimeout(6000);
+    const last = await saved(a), key = await a.evaluate(() => localStorage.getItem('mandrivka.key')); await a.context().close(); // раптове закриття
+    const b = await page(PHONE, { path: `#key=${key}` }); ok(!b.url().includes(key), 'Ключ лишився в адресі');
+    await btn(b, /Продовжити партію, хід/).click(); await b.locator('.players').waitFor();
+    const got = await saved(b); ok(got.version >= last.version - 8 && got.players[0].name === last.players[0].name, `Повернулася версія ${got.version}, була ${last.version}`);
+    await btn(b, 'Меню').click().catch(() => undefined);
+  },
+  async 'хмара: список незавершених партій і налаштування'() {
+    const s = find(2, x => x.phase === 'preRoll' && x.turn > 8 && L(x).roll), p = await page(PHONE, { save: saveOf(s) });
+    await btn(p, /Продовжити партію/).waitFor();
+    await btn(p, /проти комп/i).click(); await btn(p, /^Почати/).click(); await p.locator('.players').waitFor(); await p.waitForTimeout(1500);
+    await p.reload(); await btn(p, /Усі незавершені партії: 2/).click();
+    const d = p.getByRole('dialog', { name: 'Незавершені партії' }); await p.screenshot({ path: `${OUT}unfinished.png` });
+    await d.getByRole('button', { name: 'Видалити' }).last().click(); await d.getByRole('button', { name: 'Видалити назавжди' }).click();
+    ok(await d.getByRole('button', { name: 'Продовжити' }).count() === 1, 'Партію не видалено');
+    await d.getByRole('button', { name: 'Продовжити' }).click(); await p.locator('.players').waitFor(); ok((await saved(p)).turn < 5, 'Відкрито не ту партію');
+  },
   async 'аукціон: ставка й пас'() {
     const s = find(4, x => x.phase === 'auction' && x.turn > 8 && L(x).bid && x.auction!.bid > 0), p = await resume(s, PHONE), bid = L(s).minBid;
     await btn(p, 'Збільшити на 50 гривень').click(); await btn(p, 'Зробити ставку').click();

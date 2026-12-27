@@ -5,7 +5,7 @@ import type { ChatLine, RoomView } from '@shared/types/network';
 export type Screen = 'menu' | 'create' | 'join' | 'lobby' | 'game';
 export type Dialog =
   | { type: 'asset'; ref: string } | { type: 'cell'; index: number } | { type: 'manage'; tab: 'all' | 'build' | 'mortgage' } | { type: 'trade'; to?: PlayerId; counter?: boolean } | { type: 'player'; id: PlayerId }
-  | { type: 'stats' } | { type: 'history' } | { type: 'chat' } | { type: 'settings'; tab: 'sound' | 'graphics' | 'network' } | { type: 'rules' } | { type: 'exit' };
+  | { type: 'stats' } | { type: 'history' } | { type: 'chat' } | { type: 'settings'; tab: 'sound' | 'graphics' | 'network' } | { type: 'rules' } | { type: 'exit' } | { type: 'unfinished' };
 
 /** Джерело партії: локальний рушій або сервер. Інтерфейс не знає різниці. */
 export interface Session {

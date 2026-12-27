@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -9,6 +9,7 @@ import type { ServerMessage } from '@shared/types/network';
 import type { PlayerId } from '@shared/types';
 import { RuleError } from '@server/game-engine/engine';
 import type { Store } from '@server/persistence/store';
+import { api } from './api';
 import { type Conn, Room, type RoomTiming } from './room';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -16,7 +17,7 @@ const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
   '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.woff': 'font/woff', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon',
 };
-export interface ServerOptions { store: Store; staticDir?: string; timing?: RoomTiming; allowedOrigins?: string[]; trustProxy?: boolean; maxRooms?: number; /** Запас і швидкість поповнення ліміту повідомлень одного з'єднання. */ rate?: [number, number] }
+export interface ServerOptions { store: Store; staticDir?: string; timing?: RoomTiming; allowedOrigins?: string[]; trustProxy?: boolean; maxRooms?: number; /** Запас і швидкість поповнення ліміту повідомлень одного з'єднання. */ rate?: [number, number]; /** Тривалість з'єднання, після якої клієнт має непомітно перейти на нове: для платформ, що обривають довгі. */ connectionMs?: number; pollMs?: number }
 
 /** Кошик токенів: обмежує частоту повідомлень. */
 class Bucket {
@@ -39,12 +40,15 @@ export class GameServer {
   private joinLimits = new Map<string, Bucket>();
   private heartbeat: NodeJS.Timeout;
   private sweeper: NodeJS.Timeout;
+  private poller: NodeJS.Timeout | null = null;
+  private beatAt = 0; private polling = false; private prunedAt = 0;
+  private apiLimits = new Map<string, Bucket>();
 
   constructor(private o: ServerOptions) {
     this.http = createServer((q, r) => void this.serve(q, r));
     this.wss = new WebSocketServer({
-      server: this.http, path: '/ws', maxPayload: 16 * 1024, perMessageDeflate: { threshold: 1024 },
-      verifyClient: ({ origin }: { origin?: string }) => !o.allowedOrigins?.length || !origin || o.allowedOrigins.includes(origin),
+      server: this.http, maxPayload: 16 * 1024, perMessageDeflate: { threshold: 1024 },
+      verifyClient: ({ origin, req }: { origin?: string; req: IncomingMessage }) => /^\/(api\/)?ws\/?(\?|$)/.test(req.url ?? '') && (!o.allowedOrigins?.length || !origin || o.allowedOrigins.includes(origin)),
     });
     this.wss.on('connection', (ws, q) => this.connect(ws, this.ip(q)));
     this.heartbeat = setInterval(() => this.wss.clients.forEach(c => {
@@ -54,6 +58,7 @@ export class GameServer {
       w.ping();
     }), 15000);
     this.sweeper = setInterval(() => void this.sweep(), 10 * 60000);
+    if (o.store.cluster) this.poller = setInterval(() => void this.poll(), o.pollMs ?? 700);
   }
   async listen(port: number, host = '0.0.0.0'): Promise<number> {
     await this.o.store.init();
@@ -61,7 +66,7 @@ export class GameServer {
     return (this.http.address() as { port: number }).port;
   }
   async close(): Promise<void> {
-    clearInterval(this.heartbeat); clearInterval(this.sweeper);
+    clearInterval(this.heartbeat); clearInterval(this.sweeper); if (this.poller) clearInterval(this.poller);
     for (const p of this.rooms.values()) await (await p)?.close();
     this.wss.clients.forEach(c => c.terminate());
     await new Promise<void>(ok => this.wss.close(() => ok()));
@@ -92,16 +97,33 @@ export class GameServer {
   private async sweep(): Promise<void> {
     for (const [code, p] of this.rooms) {
       const r = await p.catch(() => null);
-      if (r && r.online === 0 && Date.now() - r.d.updatedAt > 10 * 60000) { this.rooms.delete(code); await r.close(); }
+      if (r?.idle && Date.now() - r.d.updatedAt > 10 * 60000) { this.rooms.delete(code); await r.close(); }
     }
-    this.joinLimits.clear();
-    await this.o.store.prune(14 * 24 * 3600 * 1000).catch(e => console.error('Очищення сховища', e));
+    this.joinLimits.clear(); this.apiLimits.clear();
+    this.prune();
+  }
+  private prune(): void {
+    if (Date.now() - this.prunedAt < 3600000) return;
+    this.prunedAt = Date.now();
+    void this.o.store.prune(14 * 24 * 3600 * 1000).catch(e => console.error('Очищення сховища', e));
+  }
+  /** Кілька процесів: стежимо за змінами в кімнатах, де є наші гравці, і підтверджуємо їхню присутність. */
+  private async poll(): Promise<void> {
+    if (this.polling) return;
+    this.polling = true;
+    try {
+      const cl = this.o.store.cluster!, rooms = (await Promise.all([...this.rooms.values()].map(p => p.catch(() => null)))).filter(r => !!r).filter(r => r.online > 0);
+      if (!rooms.length) return;
+      if (Date.now() - this.beatAt > 10000) { this.beatAt = Date.now(); await cl.beat(rooms.flatMap(r => r.seated)); }
+      const now = await cl.peek(rooms.map(r => r.d.code));
+      for (const r of rooms) { const x = now.get(r.d.code); if (x) void r.sync(x); }
+    } catch (e) { console.error('Звірка кімнат', e instanceof Error ? e.message : e); } finally { this.polling = false; }
   }
 
   private connect(ws: WebSocket & { alive?: boolean }, ip: string): void {
     let room: Room | null = null, seat: PlayerId | null = null, chain: Promise<void> = Promise.resolve();
     const bucket = new Bucket(...(this.o.rate ?? [40, 12]));
-    const conn: Conn = { send: (m: ServerMessage) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); }, close: () => ws.close(4000, 'replaced') };
+    const conn: Conn = { id: randomUUID(), send: (m: ServerMessage) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m.t === 'welcome' && this.o.connectionMs ? { ...m, ttl: this.o.connectionMs } : m)); }, close: () => ws.close(4000, 'replaced') };
     const fail = (e: unknown) => {
       if (e instanceof RuleError) conn.send({ t: 'error', code: e.code, message: e.message });
       else { console.error('Помилка сервера', e); conn.send({ t: 'error', code: 'internal', message: 'Внутрішня помилка сервера. Спробуйте ще раз.' }); }
@@ -127,12 +149,13 @@ export class GameServer {
             if (this.rooms.size >= (this.o.maxRooms ?? 2000)) throw new RuleError('busy', 'Сервер переповнений');
             const r = Room.create(await this.newCode(), m.settings, this.o.store, this.o.timing);
             this.rooms.set(r.d.code, Promise.resolve(r));
-            seat = await r.run(() => r.join(m.name, conn));
+            seat = await r.run(() => r.join(m.name, conn, m.key));
+            this.prune();
             room = r;
           } else {
             const r = await this.room(m.code);
             if (!r) throw new RuleError('no_room', 'Кімнату з таким кодом не знайдено');
-            seat = await r.run(() => (m.t === 'join' ? r.join(m.name, conn) : r.resume(m.secret, conn)));
+            seat = await r.run(() => (m.t === 'join' ? r.join(m.name, conn, m.key) : r.resume(m.secret, conn)));
             room = r;
           }
           if (ws.readyState !== ws.OPEN) { const r = room, s = seat; await r.run(() => r.disconnect(s, conn)); }
@@ -151,6 +174,12 @@ export class GameServer {
     try {
       const path = decodeURIComponent(new URL(q.url ?? '/', 'http://x').pathname);
       if (path === '/api/health') { r.writeHead(200, { 'content-type': 'application/json' }); return void r.end(JSON.stringify({ ok: true, rooms: this.rooms.size, players: this.wss.clients.size })); }
+      if (path.startsWith('/api/')) {
+        const ip = this.ip(q), lim = this.apiLimits.get(ip) ?? new Bucket(60, 3);
+        this.apiLimits.set(ip, lim);
+        if (!lim.take()) { r.writeHead(429, { 'access-control-allow-origin': '*' }); return void r.end(); }
+        return await api(path, q, r, this.o.store);
+      }
       const root = this.o.staticDir && resolve(this.o.staticDir);
       if (!root || (q.method !== 'GET' && q.method !== 'HEAD')) { r.writeHead(404); return void r.end(); }
       let file = normalize(join(root, path));

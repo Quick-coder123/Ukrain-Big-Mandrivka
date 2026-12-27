@@ -19,12 +19,13 @@ function addSeat(l: Seat[], bot: Difficulty | null, name?: string): Seat[] {
 }
 export function CreateGame() {
   const mode = useGame(s => s.createMode), saved = useSettings(s => s.name), setS = useSettings(s => s.set);
-  const [name, setName] = useState(saved), [level, setLevel] = useState<Difficulty>('normal'), [rules, setRules] = useState<RoomSettings>(DEFAULTS), [hide, setHide] = useState(false), [pick, setPick] = useState<number | null>(null);
+  const [name, setName] = useState(saved), [level, setLevel] = useState<Difficulty>('normal'), [rules, setRules] = useState<RoomSettings>(() => ({ ...DEFAULTS, ...useSettings.getState().rules })), [hide, setHide] = useState(false), [pick, setPick] = useState<number | null>(null);
   const [seats, setSeats] = useState<Seat[]>(() => { let l = addSeat([], null, mode === 'bots' ? saved || 'Гравець' : 'Гравець 1'); if (mode === 'local') l = addSeat(l, null); else for (let i = 0; i < 3; i++) l = addSeat(l, 'normal'); return l; });
   const patch = (k: number, p: Partial<Seat>) => setSeats(l => l.map(s => (s.key === k ? { ...s, ...p } : s)));
   const names = seats.map(s => s.name.trim()), bad = mode === 'online' ? !playerName.safeParse(name).success : names.some(n => !playerName.safeParse(n).success) || new Set(names).size < names.length;
   const setBots = (n: number) => setSeats(l => { let r = l.slice(0, 1 + n); while (r.length < 1 + n) r = addSeat(r, level); return r; });
   const start = () => {
+    setS({ rules });
     if (mode === 'online') { setS({ name: name.trim() }); return createRoom(name.trim(), rules); }
     if (mode === 'bots') setS({ name: names[0] });
     const boardId = rules.board === 'auto' ? boardForPlayers(seats.length) : rules.board;

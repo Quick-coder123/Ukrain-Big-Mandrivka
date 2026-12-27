@@ -1,17 +1,18 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { RoomSettings } from '@shared/schemas';
 
 export type Quality = 'auto' | 'low' | 'medium' | 'high';
 interface Settings {
   music: number; effects: number; muted: boolean;
   quality: Quality; shadows: boolean; speed: 1 | 1.75 | 3; follow: boolean; reducedMotion: boolean;
-  name: string; server: string;
+  name: string; server: string; /** Останні налаштування партії: з них починається нова. */ rules: RoomSettings | null;
   set(p: Partial<Omit<Settings, 'set'>>): void;
 }
 export const isTouch = (): boolean => matchMedia('(pointer: coarse)').matches;
 export const useSettings = create<Settings>()(persist(set => ({
   music: 0.45, effects: 0.8, muted: false, quality: 'auto', shadows: true, speed: 1, follow: false,
-  reducedMotion: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches, name: '', server: '',
+  reducedMotion: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches, name: '', server: '', rules: null,
   set: p => set(p),
 }), { name: 'mandrivka.settings' }));
 

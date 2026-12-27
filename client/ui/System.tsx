@@ -1,3 +1,4 @@
+import { returnLink, useCloud } from '@client/game/cloud';
 import { useState } from 'react';
 import { GROUPS, money, BOARDS } from '@shared/config';
 import { audio } from '@client/audio/audio';
@@ -21,7 +22,7 @@ export function SettingsDialog({ tab: first, onClose }: { tab: Tab; onClose: () 
         <Switch label="Тіні" hint="На низькій якості вимкнені завжди" on={s.shadows} onChange={shadows => s.set({ shadows })} />
         <Switch label="Камера стежить за фішкою" on={s.follow} onChange={follow => s.set({ follow })} />
         <Switch label="Менше руху" hint="Короткі анімації без похитувань" on={s.reducedMotion} onChange={reducedMotion => s.set({ reducedMotion })} /></>}
-      {tab === 'network' && <Field label="Адреса ігрового сервера" hint="Залиште порожнім, щоб грати на тому сервері, з якого відкрито гру. У застосунках для телефона й комп'ютера вкажіть адресу, наприклад wss://gra.example.ua"><input className="input" value={s.server} placeholder="wss://…" inputMode="url" autoCapitalize="none" spellCheck={false} aria-label="Адреса ігрового сервера" onChange={e => s.set({ server: e.target.value })} /></Field>}
+      {tab === 'network' && <><CloudInfo /><Field label="Адреса ігрового сервера" hint="Залиште порожнім, щоб грати на тому сервері, з якого відкрито гру. У застосунках для телефона й комп'ютера вкажіть адресу, наприклад wss://gra.example.ua"><input className="input" value={s.server} placeholder="wss://…" inputMode="url" autoCapitalize="none" spellCheck={false} aria-label="Адреса ігрового сервера" onChange={e => s.set({ server: e.target.value })} /></Field></>}
     </Sheet>
   );
 }
@@ -44,10 +45,15 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
     </div></Sheet>
   );
 }
+function CloudInfo() {
+  const st = useCloud(s => s.state);
+  const copy = async () => { try { await navigator.clipboard.writeText(returnLink()); game().say('Посилання скопійовано'); } catch { prompt('Скопіюйте посилання', returnLink()); } };
+  return <Field label="Ваші партії" hint="Відкрийте це посилання на іншому пристрої, щоб продовжити там свої партії. Нікому його не передавайте: воно дає доступ до ваших партій."><p>{st === 'ok' ? 'Партії та налаштування зберігаються на сервері.' : st === 'offline' ? 'Зараз сервер недоступний. Партії проти комп\'ютера зберігаються на пристрої й скопіюються, щойно з\'явиться зв\'язок.' : 'Партії зберігаються на цьому пристрої.'}</p><Btn icon="copy" onClick={() => void copy()}>Скопіювати посилання для повернення</Btn></Field>;
+}
 export function ExitDialog({ onClose }: { onClose: () => void }) {
   const ses = useGame(s => s.session), over = useGame(s => s.view?.phase === 'over');
   return <Sheet title="Вийти з партії?" size="s" onClose={onClose}>
-    <p>{over ? 'Партію завершено.' : ses?.kind === 'online' ? 'Можна повернутися в меню й зайти пізніше: місце залишиться за вами. Якщо залишити партію назовсім, за вас догравати буде бот.' : 'Партію збережено на цьому пристрої. Її можна продовжити з головного меню.'}</p>
+    <p>{over ? 'Партію завершено.' : ses?.kind === 'online' ? 'Можна повернутися в меню й зайти пізніше: місце залишиться за вами. Якщо залишити партію назовсім, за вас догравати буде бот.' : 'Партію збережено. Її можна продовжити з головного меню.'}</p>
     <div className="col">{ses?.kind === 'online' && !over ? <><Btn kind="main" big onClick={() => online()?.detach()}>У меню, місце зберегти</Btn><Btn kind="danger" big onClick={() => ses.leave()}>Залишити партію назовсім</Btn></> : <Btn kind="main" big onClick={() => ses?.leave()}>До головного меню</Btn>}<Btn big onClick={onClose}>Грати далі</Btn></div>
   </Sheet>;
 }
