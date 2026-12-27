@@ -41,7 +41,7 @@ const settle = async (p: any, f: (s: GameState) => boolean, what: string) => { f
 const L = (s: GameState) => legalActions(s, BOARDS[s.options.boardId], actorOf(s)!);
 /** Натискає доступні кнопки ходу, як гравець. */
 async function step(p: any): Promise<void> {
-  for (const n of ['Гаразд', 'Кинути кубики', 'Кинути на дубль', /^Придбати за/, 'Відмовитися', 'Пас', 'Відхилити', 'Завершити хід']) { const b = btn(p, n); if (await b.isVisible() && await b.isEnabled()) { await b.click({ timeout: 4000 }).catch(() => undefined); return; } }
+  for (const n of ['Гаразд', 'Кинути кубики', 'Кинути на дубль', /^Придбати за/, 'Відмовитися', 'Пас', 'Відхилити', 'Завершити хід']) { const b = btn(p, n); if (await b.isVisible() && await b.isEnabled({ timeout: 400 }).catch(() => false)) { await b.click({ timeout: 4000 }).catch(() => undefined); return; } }
   await p.waitForTimeout(80);
 }
 const noScroll = async (p: any, where: string) => { const [a, b] = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); ok(a <= b, `${where}: горизонтальне прокручування ${a} > ${b}`); };
@@ -123,8 +123,8 @@ const tests: Record<string, () => Promise<void>> = {
   },
   async 'автопартія 8 ботів: показ не відстає від стану'() {
     const s = find(8, x => x.phase === 'preRoll' && x.turn > 60, []), p = await resume(s, PC);
-    await p.waitForTimeout(22000); const x = await saved(p); ok(x.turn > s.turn + 2, `Партія стоїть: ${s.turn} → ${x.turn}`);
-    ok(!(await p.getByRole('dialog').count()) || true, '');
+    // Дванадцять дій без жодної паузи понад 12 с: темп залежить від подій, а зупинка — це помилка.
+    for (let v = s.version, t = Date.now(); v < s.version + 12; await p.waitForTimeout(200)) { const x = await saved(p); if (x.version > v) { v = x.version; t = Date.now(); } ok(Date.now() - t < 12000, `Партія стоїть: хід ${x.turn}, дій ${v - s.version}`); }
     for (let i = 0; i < 100; i++) { const [c, st] = [await cashShown(p), await saved(p)]; if (c.join() === st.players.map(q => q.cash).join()) return; await p.waitForTimeout(60); }
     throw new Error('Баланси на екрані не сходяться зі станом');
   },
