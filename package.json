@@ -5,7 +5,6 @@
   "private": true,
   "type": "module",
   "description": "Українська цифрова настільна економічна гра",
-  "main": "desktop/main.cjs",
   "engines": {
     "node": ">=20.19"
   },
@@ -23,7 +22,7 @@
     "test:integration": "vitest run tests/integration",
     "test:e2e": "tsx tests/e2e/run.ts",
     "simulate": "tsx tests/simulation/run.ts",
-    "assets": "tsx tools/build-art.ts && tsx tools/build-models.ts && python3 tools/build-audio.py",
+    "assets": "tsx tools/build-map.ts && tsx tools/build-art.ts && tsx tools/build-models.ts && tsx tools/build-thumbs.ts && python3 tools/build-audio.py",
     "boards": "tsx tools/build-boards.ts",
     "package": "npm run build && bash tools/package.sh"
   },

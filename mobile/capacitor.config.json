@@ -1,0 +1,8 @@
+{
+  "appId": "ua.mandrivka.game",
+  "appName": "Велика Мандрівка",
+  "webDir": "../dist/client",
+  "backgroundColor": "#123f33",
+  "android": { "allowMixedContent": false },
+  "ios": { "contentInset": "never", "scrollEnabled": true }
+}

@@ -1,0 +1,74 @@
+{
+  "name": "ukraina-velyka-mandrivka-desktop",
+  "productName": "Україна Велика Мандрівка",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Україна: Велика Мандрівка — застосунок для Windows, macOS і Linux",
+  "author": "Ukraina Velyka Mandrivka",
+  "main": "main.cjs",
+  "scripts": {
+    "sync": "node sync.mjs",
+    "start": "npm run sync && electron .",
+    "build:win": "npm run sync && electron-builder --win",
+    "build:mac": "npm run sync && electron-builder --mac",
+    "build:linux": "npm run sync && electron-builder --linux"
+  },
+  "build": {
+    "appId": "ua.mandrivka.game",
+    "directories": {
+      "output": "../release/desktop",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "app/**/*"
+    ],
+    "artifactName": "mandrivka-${version}-${os}-${arch}.${ext}",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.board-games",
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": [
+        "tar.gz"
+      ],
+      "category": "Game",
+      "icon": "build/icon.png",
+      "executableName": "mandrivka"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

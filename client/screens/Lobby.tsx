@@ -3,14 +3,18 @@ import type { Difficulty } from '@shared/types';
 import { DIFFICULTIES } from '@shared/constants';
 import { game, useGame } from '@client/game/store';
 import { online } from '@client/game/online';
-import { useSettings } from '@client/game/settings';
+import { serverUrl } from '@client/game/settings';
 import { levelName } from '@client/ui/table';
 import { Chat } from '@client/ui/Info';
 import { Btn, IconBtn, Segmented, TokenImg, TokenPicker } from '@client/components/ui';
 import { BOARDS, boardForPlayers, money } from '@shared/config';
 import { RuleFields } from './Setup';
 
-const inviteLink = (code: string): string => { const s = useSettings.getState().server.trim(), base = s ? s.replace(/^ws/, 'http').replace(/\/ws\/?$/, '') : location.origin + location.pathname; return `${base.replace(/\/$/, '')}/?room=${code}`; };
+/** Посилання веде на сервер кімнати — тож правильне й у застосунках, де власної вебадреси немає. */
+const inviteLink = (code: string): string => {
+  const base = serverUrl().replace(/^ws/, 'http').replace(/\/ws$/, '') || location.origin;
+  return `${base}/?room=${code}`;
+};
 async function copy(text: string, ok: string): Promise<void> { try { await navigator.clipboard.writeText(text); game().say(ok); } catch { game().say(`Скопіюйте вручну: ${text}`); } }
 export function Lobby() {
   const room = useGame(s => s.room), me = useGame(s => s.viewer), lost = useGame(s => s.connection !== 'ok'), [level, setLevel] = useState<Difficulty>('normal');

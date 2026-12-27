@@ -1,0 +1,9 @@
+.git
+node_modules
+dist
+release
+data
+desktop
+mobile
+test-results
+.env

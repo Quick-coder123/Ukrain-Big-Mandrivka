@@ -39,6 +39,7 @@
 /* Телефон у горизонтальному положенні. */
 @media (max-height: 500px) and (orientation: landscape) and (min-width: 641px) {
   .game { gap: 6px; padding-top: 6px; padding-bottom: 6px; grid-template: 'players board tools' auto 'players board actions' minmax(0, 1fr) / 166px minmax(0, 1fr) 286px; } .g-history, .only-wide { display: none !important; } .only-small { display: grid !important; } .g-actions { grid-row: auto; max-height: none; padding: 12px; } .g-tools { justify-self: end; gap: 4px; } .g-tools .icon-btn { width: 40px; height: 40px; } .g-tools .round { display: none; }
+  .auction .bidders, .auction > .note:last-child, .g-actions .ticker { display: none; } .g-actions .btn-big { min-height: 48px; } .act-block { gap: 8px; }
   .player { grid-template: 'tok name' auto 'tok cash' auto / 32px minmax(0, 1fr); padding: 5px 8px 5px 12px; } .player .token-img { width: 32px !important; height: 32px !important; } .player-meta, .player-status { display: none; } .player-name { font-size: .85rem; } .player-cash { font-size: .92rem; } .ticker { margin-top: 8px; font-size: .82rem; color: var(--ink-2); }
 }
 @media (max-width: 370px) { .g-tools { gap: 4px; padding: 0 6px; justify-content: space-between; } .g-tools .round { display: none; } }
