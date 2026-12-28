@@ -1,6 +1,6 @@
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from 'react';
 import type { TokenId } from '@shared/types';
-import { TOKENS } from '@shared/constants';
+import { ART, TOKENS } from '@shared/constants';
 import { money } from '@shared/config';
 import { audio } from '@client/audio/audio';
 import { Icon, type IconName } from './Icon';
@@ -39,7 +39,7 @@ export function Switch({ label, hint, on, onChange }: { label: string; hint?: st
   return <label className="switch"><input type="checkbox" role="switch" checked={on} onChange={e => { audio.play('click'); onChange(e.target.checked); }} /><i aria-hidden /><span>{label}{hint && <small>{hint}</small>}</span></label>;
 }
 export const tokenName = (t: TokenId): string => TOKENS.find(x => x.id === t)!.name;
-export const TokenImg = ({ id, color, size = 44 }: { id: TokenId; color: string; size?: number }) => <span className="token-img" style={{ width: size, height: size, '--c': color } as React.CSSProperties}><img src={`./icons/tokens/${id}.png`} alt="" width={size} height={size} draggable={false} /></span>;
+export const TokenImg = ({ id, color, size = 44 }: { id: TokenId; color: string; size?: number }) => <span className="token-img" style={{ width: size, height: size, '--c': color } as React.CSSProperties}><img src={`./icons/tokens/${id}.png?v=${ART}`} alt="" width={size} height={size} draggable={false} /></span>;
 export function TokenPicker({ value, taken, color, onPick }: { value: TokenId; taken: TokenId[]; color: string; onPick: (t: TokenId) => void }) {
   return <div className="token-grid" role="radiogroup" aria-label="Фішка">{TOKENS.map(t => {
     const busy = taken.includes(t.id) && t.id !== value;

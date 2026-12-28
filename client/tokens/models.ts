@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import { useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
+import { ART } from '@shared/constants';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export type ModelId = 'tryzub' | 'kalyna' | 'pysanka' | 'kozak' | 'litak' | 'kavun' | 'lihtar' | 'glechyk' | 'house' | 'hotel' | 'dice-ivory' | 'dice-azure';
-const url = (id: ModelId, mobile: boolean) => `./models/${id}${mobile ? '.mobile' : ''}.glb`;
+const url = (id: ModelId, mobile: boolean) => `./models/${id}${mobile ? '.mobile' : ''}.glb?v=${ART}`;
 
 /** Копія моделі; матеріал base фарбується в колір гравця. */
 export function useModel(id: ModelId, mobile: boolean, tint?: string): THREE.Group {

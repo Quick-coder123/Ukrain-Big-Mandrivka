@@ -8,9 +8,9 @@ const names = ['tryzub', 'kalyna', 'pysanka', 'kozak', 'litak', 'kavun', 'lihtar
 const js = await build({
   bundle: true, write: false, format: 'esm', stdin: { resolveDir: process.cwd(), contents: `
 import * as T from 'three'; import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'; import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-const r = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(384, 384); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.15;
+const r = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(384, 384); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 0.92;
 const env = new T.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
-window.shot = async (n, tint) => { const s = new T.Scene(); s.environment = env; s.environmentIntensity = 0.75; const k = new T.DirectionalLight('#fff3dd', 2.2); k.position.set(2, 4, 3); s.add(k);
+window.shot = async (n, tint) => { const s = new T.Scene(); s.environment = env; s.environmentIntensity = 0.5; const k = new T.DirectionalLight('#fff3dd', 2); k.position.set(2, 4, 3); s.add(k);
   const g = (await new GLTFLoader().loadAsync('/' + n + '.glb')).scene; g.traverse(o => { if (o.isMesh && o.material.name === 'base') o.material.color.set(tint); }); s.add(g);
   const b = new T.Box3().setFromObject(g), c = b.getCenter(new T.Vector3()), q = b.getSize(new T.Vector3()).length() / 2; const cam = new T.PerspectiveCamera(28, 1, 0.1, 50); const d = q / Math.sin(14 * Math.PI / 180) * 0.92;
   cam.position.set(c.x + d * 0.42, c.y + d * 0.34, c.z + d * 0.84); cam.lookAt(c); r.render(s, cam); return r.domElement.toDataURL('image/png'); };

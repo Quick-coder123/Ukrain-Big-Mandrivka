@@ -8,7 +8,7 @@ import { type Shot, WHOLE, game, useGame } from './store';
 
 interface Batch { view: GameView; events: GameEvent[]; ledger: Transaction[] }
 /** Найдовше очікування на камеру, мс. */
-const CAMERA_MS = 1600;
+const CAMERA_MS = 2800;
 const wait = (ms: number) => new Promise<void>(ok => setTimeout(ok, ms));
 let popupId = 0;
 

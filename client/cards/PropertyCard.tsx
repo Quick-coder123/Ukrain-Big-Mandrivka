@@ -1,5 +1,6 @@
 import type { BoardConfig, GameView } from '@shared/types';
 import { LOCATIONS, assetMortgage, assetPrice, groupOf, money, unmortgageCost } from '@shared/config';
+import { ART } from '@shared/constants';
 import { ownsGroup, countKind } from '@server/rules/queries';
 import { TokenImg } from '@client/components/ui';
 
@@ -17,7 +18,7 @@ export function PropertyCard({ board: b, refId, view: v }: { board: BoardConfig;
   return (
     <article className={`pcard${a?.mortgaged ? ' pawned' : ''}`} style={{ '--g': g?.color ?? INK[l.kind], '--gi': g?.ink ?? '#fff' } as React.CSSProperties}>
       <header><small>{g ? `${g.name} група` : KIND[l.kind]}</small><h3>{l.name}</h3></header>
-      <div className="pcard-art"><img src={`./cards/places/${refId}.svg`} alt={`Ілюстрація: ${l.name}`} />{a?.mortgaged && <b className="stamp">Заставлено</b>}{!!a?.level && <span className="pcard-build">{a.level === 5 ? <img src="./icons/tokens/hotel.png" alt="Готель" /> : Array.from({ length: a.level }, (_, i) => <img key={i} src="./icons/tokens/house.png" alt={i ? '' : `Будинків: ${a.level}`} />)}</span>}</div>
+      <div className="pcard-art"><img src={`./cards/places/${refId}.svg`} alt={`Ілюстрація: ${l.name}`} />{a?.mortgaged && <b className="stamp">Заставлено</b>}{!!a?.level && <span className="pcard-build">{a.level === 5 ? <img src={`./icons/tokens/hotel.png?v=${ART}`} alt="Готель" /> : Array.from({ length: a.level }, (_, i) => <img key={i} src={`./icons/tokens/house.png?v=${ART}`} alt={i ? '' : `Будинків: ${a.level}`} />)}</span>}</div>
       <p className="pcard-desc">{l.description}</p>
       <div className="pcard-price"><span>Ціна</span><b>{money(assetPrice(b, refId))}</b></div>
       <table><caption className="sr">Орендна плата</caption><tbody>{rows.map(([n, m, on]) => <tr key={n} className={on && !a?.mortgaged ? 'on' : ''}><th scope="row">{n}</th><td>{m}</td></tr>)}</tbody></table>

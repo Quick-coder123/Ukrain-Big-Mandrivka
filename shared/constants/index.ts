@@ -8,6 +8,8 @@ export const TOKENS: { id: TokenId; name: string }[] = [
 ];
 
 /** Кольори власників: розрізняються за тоном і світлістю. */
+/** Версія графіки: збільшити після заміни моделей чи мініатюр, інакше браузер ще добу показуватиме старі. */
+export const ART = 2;
 export const PLAYER_COLORS = ['#e4572e', '#1f8a70', '#2f6fde', '#f2b705', '#8e44ad', '#0fb5c9', '#d6336c', '#6b4f2a'];
 
 export const DIFFICULTIES: { id: Difficulty; name: string; hint: string }[] = [
