@@ -36,10 +36,10 @@ export const returnLink = (): string => `${base() || location.origin}/#key=${pla
 interface Cloud { state: 'idle' | 'ok' | 'offline'; saves: SaveSummary[]; rooms: RoomSummary[] }
 export const useCloud = create<Cloud>()(() => ({ state: 'idle', saves: [], rooms: [] }));
 
-async function call(method: string, path: string, body?: BodyInit, type = 'application/json'): Promise<Response> {
+async function call(method: string, path: string, body?: BodyInit, type = 'application/json', keepalive = false): Promise<Response> {
   const b = base();
   if (!b) throw new Error('Сервер не вказано');
-  const r = await fetch(`${b}/api/${path}`, { method, body, signal: AbortSignal.timeout(15000), headers: { authorization: `Bearer ${playerKey()}`, ...(body ? { 'content-type': type } : {}) } });
+  const r = await fetch(`${b}/api/${path}`, { method, body, keepalive, signal: AbortSignal.timeout(15000), headers: { authorization: `Bearer ${playerKey()}`, ...(body ? { 'content-type': type } : {}) } });
   if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
   return r;
 }
@@ -57,7 +57,7 @@ async function flush(): Promise<void> {
   next = null; sending = true;
   try {
     const zipped = await new Response(new Blob([JSON.stringify(s)]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
-    if (!isDone(s.id)) await call('PUT', `saves/${s.id}`, zipped, 'application/gzip');
+    if (!isDone(s.id)) await call('PUT', `saves/${s.id}`, zipped, 'application/gzip', zipped.size < 60000);
     if (isDone(s.id)) await call('DELETE', `saves/${s.id}`); // завершили, доки надсилали
     useCloud.setState({ state: 'ok' });
   } catch (e) {

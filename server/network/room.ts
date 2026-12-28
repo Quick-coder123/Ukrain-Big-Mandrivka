@@ -30,6 +30,7 @@ const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 const REPLACEMENT: BotProfile = { difficulty: 'normal', style: 'cautious' };
 export const ROOM_TIMING: RoomTiming = { botMs: 1100, graceMs: 45000 };
 
+export const NO_ROOM = 'Кімнату не знайдено. Кімната, у якій 30 хвилин нікого немає, видаляється.';
 /**
  * Одна кімната. Операції в процесі виконуються строго по черзі. Якщо сховище спільне для кількох процесів, кожна операція
  * починається зі свіжого стану, а запис проходить, лише коли його ніхто не випередив; інакше операція повторюється.
@@ -71,7 +72,11 @@ export class Room {
   run<T>(f: () => Promise<T> | T): Promise<T> {
     const p = this.queue.then(async () => {
       for (let i = 0; ; i++) {
-        if (this.store.cluster && this.d.rev) await this.refresh((await this.store.cluster.peek([this.d.code])).get(this.d.code));
+        if (this.store.cluster && this.d.rev) {
+          const now = (await this.store.cluster.peek([this.d.code])).get(this.d.code);
+          if (!now) { this.drop(); throw new RuleError('no_room', NO_ROOM); }
+          await this.refresh(now);
+        }
         try { return await f(); }
         catch (e) {
           if (!(e instanceof RuleError)) this.stale = true;
@@ -168,7 +173,9 @@ export class Room {
     await this.store.cluster?.gone({ code: this.d.code, seat: id, conn: conn.id });
     if (this.d.status === 'playing') this.startGrace(id);
     const s = this.seat(id);
-    if (this.d.status === 'lobby' && s?.ready) { s.ready = false; if (this.store.cluster) await this.persist(); }
+    const unready = this.d.status === 'lobby' && !!s?.ready;
+    if (unready) s!.ready = false;
+    if (unready || !this.store.cluster) await this.persist(); // без спільної бази час запису показує, відколи в кімнаті нікого немає
     this.broadcastRoom();
   }
   private startGrace(id: PlayerId): void {
@@ -359,6 +366,8 @@ export class Room {
     if (this.store.cluster) for (const s of mine) await this.store.cluster.gone(s); else if (this.d.seats.length) await this.persist(); // спільне сховище вже має останній стан
     this.conns.forEach(c => c.close());
   }
+  /** Кімнату вже видалено зі сховища: більше нічого не записуємо. */
+  drop(): void { this.closed = true; this.stopTimers(); this.conns.forEach(c => c.close()); }
   /** Нічого не тримає: можна вивантажити з пам'яті. */
   get idle(): boolean { return !this.conns.size && (!this.store.cluster || !this.grace.size); }
 

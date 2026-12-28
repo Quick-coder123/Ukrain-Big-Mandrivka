@@ -110,8 +110,25 @@ describe.each(stores)('партії та налаштування, %s', (_n, mak
     expect((await call('DELETE', 'saves/game-0001')).status).toBe(204); expect((await (await call('GET', 'me')).json() as { saves: unknown[] }).saves).toEqual([]);
   });
 });
-it('очищення не чіпає незавершених партій', async () => {
-  const s = new MemoryStore(), srv = await boot(s), a = await srv.client(); await a.ask({ t: 'create', name: 'Я', settings: settings({ seats: 2 }) }, 'welcome');
-  a.send({ t: 'addBot', difficulty: 'easy' }); await a.until(c => c.room!.seats.length === 2); a.send({ t: 'start' }); await a.until(c => !!c.view); await new Promise(r => setTimeout(r, 20));
-  expect(await s.prune(0)).toBe(0); expect(await s.exists(a.code)).toBe(true);
+describe.each(stores)('партія без гравців видаляється, %s', (_n, make) => {
+  it('кімната з гравцем лишається, порожня зникає через заданий час після виходу', async () => {
+    const st = await make(), srv = await boot(st, { emptyMs: 500 }), a = await srv.client(), k = [...Array(43)].map(() => 'abcdefghjk'[Math.floor(Math.random() * 10)]).join('');
+    const me = async () => await (await fetch(`${srv.http}/api/me`, { headers: { authorization: `Bearer ${k}` } })).json() as { rooms: unknown[] };
+    await a.ask({ t: 'create', name: 'Я', settings: settings({ seats: 2, onDisconnect: 'wait' }), key: k }, 'welcome');
+    a.send({ t: 'ready', ready: true }); a.send({ t: 'addBot', difficulty: 'easy' }); await a.until(c => c.room!.seats.length === 2); a.send({ t: 'start' }); await a.until(c => !!c.view);
+    await new Promise(r => setTimeout(r, 900)); expect((await me()).rooms).toHaveLength(1); // гравець думає довше за межу
+    await a.drop(); await new Promise(r => setTimeout(r, 260)); const b = await srv.client(); await b.ask({ t: 'resume', code: a.code, secret: k }, 'sync'); // встиг повернутися
+    await b.drop(); await new Promise(r => setTimeout(r, 1000)); expect((await me()).rooms).toHaveLength(0); expect(await st.exists(a.code)).toBe(false);
+    const c = await srv.client(); expect(await c.ask({ t: 'resume', code: a.code, secret: k }, 'error')).toMatchObject({ code: 'no_room' });
+  });
+  it('збережена партія зникає, якщо її ніхто не підтверджує', async () => {
+    const s = await make(), o = Math.random().toString(16).slice(2).padEnd(64, '0'), one = (id: string) => ({ id, version: 1, turn: 1, names: ['Я'], humans: 1, at: Date.now() });
+    await s.init(); await s.profiles.putSave(o, one('stale-0001'), Buffer.from('x')); await new Promise(r => setTimeout(r, 350)); await s.profiles.putSave(o, one('fresh-0001'), Buffer.from('y'));
+    await s.prune(200, []); expect((await s.profiles.me(o)).saves.map(x => x.id)).toEqual(['fresh-0001']); await s.close();
+  });
+});
+it('спільна база: кімнату видалив один процес, другий із нею в пам\'яті не відновлює її', async () => {
+  const mk = mem()(), x = await boot(mk, { emptyMs: 400 }), y = await boot(mk, { emptyMs: 400 }), a = await x.client(); await a.ask({ t: 'create', name: 'Я', settings: settings(), key: key('q') }, 'welcome');
+  await a.drop(); await new Promise(r => setTimeout(r, 700)); await fetch(`${y.http}/api/cleanup`); expect(await mk.exists(a.code)).toBe(false);
+  const c = await x.client(); expect(await c.ask({ t: 'join', code: a.code, name: 'Я', key: key('q') }, 'error')).toMatchObject({ code: 'no_room' }); expect(await mk.exists(a.code)).toBe(false);
 });

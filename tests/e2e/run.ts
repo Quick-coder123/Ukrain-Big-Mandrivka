@@ -109,6 +109,12 @@ const tests: Record<string, () => Promise<void>> = {
     ok(await d.getByRole('button', { name: 'Продовжити' }).count() === 1, 'Партію не видалено');
     await d.getByRole('button', { name: 'Продовжити' }).click(); await p.locator('.players').waitFor(); ok((await saved(p)).turn < 5, 'Відкрито не ту партію');
   },
+  async 'партія без гравця зникає через 30 хвилин'() {
+    const s = find(2, x => x.phase === 'preRoll' && x.turn > 8 && L(x).roll), old = (min: number) => JSON.stringify({ ...JSON.parse(saveOf(s)), id: 'old-game-01', at: Date.now() - min * 60000 });
+    const a = await page(PHONE, { save: old(29) }); await btn(a, /Продовжити партію, хід/).waitFor(); await a.context().close();
+    const b = await page(PHONE, { save: old(31) }); await btn(b, /Проти комп/).waitFor(); ok(!(await btn(b, /Продовжити партію/).isVisible()) && !(await b.evaluate(() => localStorage.getItem('mandrivka.local'))), 'Стара партія лишилася');
+    await b.context().close();
+  },
   async 'аукціон: ставка й пас'() {
     const s = find(4, x => x.phase === 'auction' && x.turn > 8 && L(x).bid && x.auction!.bid > 0), p = await resume(s, PHONE), bid = L(s).minBid;
     await btn(p, 'Збільшити на 50 гривень').click(); await btn(p, 'Зробити ставку').click();

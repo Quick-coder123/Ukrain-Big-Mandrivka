@@ -20,6 +20,7 @@ const when = (at: number): string => (at ? new Date(at).toLocaleString('uk-UA', 
 export function UnfinishedDialog({ onClose }: { onClose: () => void }) {
   const list = useUnfinished(), [ask, setAsk] = useState<string | null>(null);
   return <Sheet title="Незавершені партії" onClose={onClose}>
+    <p className="hint">Партія, у якій 30 хвилин нікого немає, видаляється.</p>
     {!list.length && <p>Незавершених партій немає.</p>}
     <ul className="unfinished">{list.map(u => {
       const id = u.kind === 'local' ? u.g.id : u.g.code;

@@ -16,6 +16,7 @@ export class MemoryProfiles implements Profiles {
     return true;
   }
   async getSave(o: string, id: string) { return this.person(o).saves.get(id)?.data ?? null; }
+  async prune(ms: number) { for (const p of this.people.values()) for (const [id, x] of p.saves) if (x.s.at < Date.now() - ms) p.saves.delete(id); }
   async delSave(o: string, id: string) { this.person(o).saves.delete(id); }
 }
 
@@ -23,6 +24,7 @@ export class MemoryProfiles implements Profiles {
 export class MemoryStore implements Store {
   private rooms = new Map<string, string>();
   private online = new Map<string, Map<string, string>>();
+  private left = new Map<string, number>();
   readonly cluster?: Cluster;
   readonly profiles = new MemoryProfiles(async o => this.all().filter(r => r.status !== 'over' && ownersOf(r).includes(o)).map(roomSummary));
   constructor(shared = false) {
@@ -30,7 +32,7 @@ export class MemoryStore implements Store {
       peek: async codes => new Map(codes.filter(c => this.rooms.has(c)).map(c => [c, { rev: this.get(c)!.rev, online: new Map(this.online.get(c)) }])),
       enter: async s => { const m = this.online.get(s.code) ?? new Map<string, string>(); this.online.set(s.code, m.set(s.seat, s.conn)); },
       beat: async () => { /* процес один, сигнали не застарівають */ },
-      gone: async s => { const m = this.online.get(s.code); if (m?.get(s.seat) === s.conn) m.delete(s.seat); },
+      gone: async s => { const m = this.online.get(s.code); if (m?.get(s.seat) === s.conn) { m.delete(s.seat); this.left.set(s.code, Date.now()); } },
     };
   }
   private get(code: string): RoomSnapshot | null { const x = this.rooms.get(code); return x ? (JSON.parse(x) as RoomSnapshot) : null; }
@@ -39,10 +41,11 @@ export class MemoryStore implements Store {
   async save(r: RoomSnapshot) { if ((this.get(r.code)?.rev ?? 0) !== r.rev - 1) throw new Conflict(); this.rooms.set(r.code, JSON.stringify(r)); }
   async load(code: string) { return this.get(code); }
   async exists(code: string) { return this.rooms.has(code); }
-  async prune(ms: number) {
-    let n = 0;
-    for (const r of this.all()) if (r.status !== 'playing' && r.updatedAt < Date.now() - ms) { this.rooms.delete(r.code); n++; }
-    return n;
+  async prune(ms: number, live: string[]) {
+    const dead = this.all().filter(r => !live.includes(r.code) && !this.online.get(r.code)?.size && Math.max(r.updatedAt, this.left.get(r.code) ?? 0) < Date.now() - ms).map(r => r.code);
+    for (const c of dead) { this.rooms.delete(c); this.online.delete(c); this.left.delete(c); }
+    await this.profiles.prune(ms);
+    return dead;
   }
   async close() { /* нічого закривати */ }
 }

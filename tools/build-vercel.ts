@@ -15,6 +15,8 @@ await json(`${fn}/package.json`, { type: 'module' });
 await json(`${fn}/.vc-config.json`, { runtime: 'nodejs22.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: true, maxDuration: 300, regions: ['fra1'] });
 await json(`${out}/config.json`, {
   version: 3,
+  // Щоденне прибирання на випадок, якщо сайт ніхто не відкриває; під час відвідувань сервер прибирає сам.
+  crons: [{ path: '/api/cleanup', schedule: '17 2 * * *' }],
   routes: [
     { src: '/ws/?', dest: '/game' }, { src: '/api/.*', dest: '/game' },
     { src: '/(.*)', headers: { 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' }, continue: true },

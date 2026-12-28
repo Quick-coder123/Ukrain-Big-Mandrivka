@@ -7,17 +7,18 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { clientMessage } from '@shared/schemas';
 import type { ServerMessage } from '@shared/types/network';
 import type { PlayerId } from '@shared/types';
+import { EMPTY_GAME_MS } from '@shared/constants';
 import { RuleError } from '@server/game-engine/engine';
 import type { Store } from '@server/persistence/store';
 import { api } from './api';
-import { type Conn, Room, type RoomTiming } from './room';
+import { type Conn, NO_ROOM, Room, type RoomTiming } from './room';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
   '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.woff': 'font/woff', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon',
 };
-export interface ServerOptions { store: Store; staticDir?: string; timing?: RoomTiming; allowedOrigins?: string[]; trustProxy?: boolean; maxRooms?: number; /** Запас і швидкість поповнення ліміту повідомлень одного з'єднання. */ rate?: [number, number]; /** Тривалість з'єднання, після якої клієнт має непомітно перейти на нове: для платформ, що обривають довгі. */ connectionMs?: number; pollMs?: number }
+export interface ServerOptions { store: Store; staticDir?: string; timing?: RoomTiming; allowedOrigins?: string[]; trustProxy?: boolean; maxRooms?: number; /** Запас і швидкість поповнення ліміту повідомлень одного з'єднання. */ rate?: [number, number]; /** Тривалість з'єднання, після якої клієнт має непомітно перейти на нове: для платформ, що обривають довгі. */ connectionMs?: number; pollMs?: number; /** Через скільки мс видаляти партію, у якій нікого немає. */ emptyMs?: number }
 
 /** Кошик токенів: обмежує частоту повідомлень. */
 class Bucket {
@@ -41,7 +42,8 @@ export class GameServer {
   private heartbeat: NodeJS.Timeout;
   private sweeper: NodeJS.Timeout;
   private poller: NodeJS.Timeout | null = null;
-  private beatAt = 0; private polling = false; private prunedAt = 0;
+  private beatAt = 0; private polling = false; private prunedAt = 0; private pruning: Promise<void> | null = null;
+  private cleaner: NodeJS.Timeout;
   private apiLimits = new Map<string, Bucket>();
 
   constructor(private o: ServerOptions) {
@@ -58,6 +60,7 @@ export class GameServer {
       w.ping();
     }), 15000);
     this.sweeper = setInterval(() => void this.sweep(), 10 * 60000);
+    this.cleaner = setInterval(() => void this.prune(), 60000);
     if (o.store.cluster) this.poller = setInterval(() => void this.poll(), o.pollMs ?? 700);
   }
   async listen(port: number, host = '0.0.0.0'): Promise<number> {
@@ -66,7 +69,7 @@ export class GameServer {
     return (this.http.address() as { port: number }).port;
   }
   async close(): Promise<void> {
-    clearInterval(this.heartbeat); clearInterval(this.sweeper); if (this.poller) clearInterval(this.poller);
+    clearInterval(this.heartbeat); clearInterval(this.cleaner); clearInterval(this.sweeper); if (this.poller) clearInterval(this.poller);
     for (const p of this.rooms.values()) await (await p)?.close();
     this.wss.clients.forEach(c => c.terminate());
     await new Promise<void>(ok => this.wss.close(() => ok()));
@@ -100,12 +103,17 @@ export class GameServer {
       if (r?.idle && Date.now() - r.d.updatedAt > 10 * 60000) { this.rooms.delete(code); await r.close(); }
     }
     this.joinLimits.clear(); this.apiLimits.clear();
-    this.prune();
   }
-  private prune(): void {
-    if (Date.now() - this.prunedAt < 3600000) return;
+  /** Видаляє порожні партії. Викликається щохвилини й перед пошуком партії, тож застарілу не відкрити, навіть якщо сервер спав. */
+  private prune(): Promise<void> {
+    const ms = this.o.emptyMs ?? EMPTY_GAME_MS;
+    if (this.pruning || Date.now() - this.prunedAt < Math.min(20000, ms / 2)) return this.pruning ?? Promise.resolve();
     this.prunedAt = Date.now();
-    void this.o.store.prune(14 * 24 * 3600 * 1000).catch(e => console.error('Очищення сховища', e));
+    return this.pruning = (async () => {
+      const live: string[] = [];
+      for (const [code, p] of this.rooms) if ((await p.catch(() => null))?.online) live.push(code);
+      for (const code of await this.o.store.prune(ms, live)) { const p = this.rooms.get(code); this.rooms.delete(code); (await p?.catch(() => null))?.drop(); }
+    })().catch(e => console.error('Очищення сховища', e instanceof Error ? e.message : e)).finally(() => { this.pruning = null; });
   }
   /** Кілька процесів: стежимо за змінами в кімнатах, де є наші гравці, і підтверджуємо їхню присутність. */
   private async poll(): Promise<void> {
@@ -150,12 +158,13 @@ export class GameServer {
             const r = Room.create(await this.newCode(), m.settings, this.o.store, this.o.timing);
             this.rooms.set(r.d.code, Promise.resolve(r));
             seat = await r.run(() => r.join(m.name, conn, m.key));
-            this.prune();
             room = r;
           } else {
+            await this.prune();
             const r = await this.room(m.code);
-            if (!r) throw new RuleError('no_room', 'Кімнату з таким кодом не знайдено');
-            seat = await r.run(() => (m.t === 'join' ? r.join(m.name, conn, m.key) : r.resume(m.secret, conn)));
+            if (!r) throw new RuleError('no_room', NO_ROOM);
+            try { seat = await r.run(() => (m.t === 'join' ? r.join(m.name, conn, m.key) : r.resume(m.secret, conn))); }
+            catch (e) { if (e instanceof RuleError && e.code === 'no_room') this.rooms.delete(m.code); throw e; }
             room = r;
           }
           if (ws.readyState !== ws.OPEN) { const r = room, s = seat; await r.run(() => r.disconnect(s, conn)); }
@@ -178,6 +187,8 @@ export class GameServer {
         const ip = this.ip(q), lim = this.apiLimits.get(ip) ?? new Bucket(60, 3);
         this.apiLimits.set(ip, lim);
         if (!lim.take()) { r.writeHead(429, { 'access-control-allow-origin': '*' }); return void r.end(); }
+        await this.prune();
+        if (path === '/api/cleanup') { r.writeHead(204); return void r.end(); }
         return await api(path, q, r, this.o.store);
       }
       const root = this.o.staticDir && resolve(this.o.staticDir);

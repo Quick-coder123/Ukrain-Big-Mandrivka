@@ -30,6 +30,12 @@ class FileProfiles extends MemoryProfiles {
   override async putSettings(o: string, s: unknown, at: number) { await this.ready(o); await super.putSettings(o, s, at); await this.flush(o); }
   override async putSave(o: string, s: SaveSummary, data: Buffer) { await this.ready(o); const ok = await super.putSave(o, s, data); if (ok) await this.flush(o); return ok; }
   override async getSave(o: string, id: string) { await this.ready(o); return super.getSave(o, id); }
+  override async prune(ms: number) {
+    for (const f of await readdir(this.dir).catch(() => [] as string[])) if (/^[0-9a-f]{64}\.json$/.test(f)) await this.ready(f.slice(0, 64));
+    const before = new Map([...this.people].map(([o, p]) => [o, p.saves.size]));
+    await super.prune(ms);
+    for (const [o, p] of this.people) if (p.saves.size !== before.get(o)) await this.flush(o);
+  }
   override async delSave(o: string, id: string) { await this.ready(o); await super.delSave(o, id); await this.flush(o); }
 }
 
@@ -52,10 +58,11 @@ export class FileStore implements Store {
   async load(code: string) { return read<RoomSnapshot>(this.path(code)); }
   async exists(code: string) { return stat(this.path(code)).then(() => true, () => false); }
   private async codes() { return (await readdir(this.dir)).filter(f => /^[A-Z0-9]{6}\.json$/.test(f)).map(f => f.slice(0, 6)); }
-  async prune(ms: number) {
-    let n = 0;
-    for (const c of await this.codes()) if ((await stat(this.path(c))).mtimeMs < Date.now() - ms && (await this.load(c))?.status !== 'playing') { await unlink(this.path(c)); n++; }
-    return n;
+  async prune(ms: number, live: string[]) {
+    const dead: string[] = [];
+    for (const c of await this.codes()) if (!live.includes(c) && (await stat(this.path(c))).mtimeMs < Date.now() - ms) { await unlink(this.path(c)); dead.push(c); }
+    await this.profiles.prune(ms);
+    return dead;
   }
   async close() { /* файли закриваються одразу */ }
 }

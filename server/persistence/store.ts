@@ -13,6 +13,7 @@ export interface Cluster {
   /** Нове з'єднання місця: витісняє попереднє. */
   enter(s: Seated): Promise<void>;
   beat(s: Seated[]): Promise<void>;
+  /** Гравець вийшов: від цієї миті рахуємо, скільки кімната порожня. */
   gone(s: Seated): Promise<void>;
 }
 /** Після стількох мс без сигналу гравця вважаємо відсутнім. */
@@ -38,8 +39,8 @@ export interface Store {
   save(room: RoomSnapshot): Promise<void>;
   load(code: string): Promise<RoomSnapshot | null>;
   exists(code: string): Promise<boolean>;
-  /** Прибирає давні завершені кімнати й порожні лобі. Незавершені партії лишаються. */
-  prune(olderThanMs: number): Promise<number>;
+  /** Видаляє партії, у яких стільки часу нікого немає: кімнати (крім live — у них зараз є гравці) і збережені партії. Повертає коди видалених кімнат. */
+  prune(emptyMs: number, live: string[]): Promise<string[]>;
   close(): Promise<void>;
 }
 export const ownersOf = (r: RoomSnapshot): string[] => r.seats.filter(s => s.secretHash && !s.left).map(s => s.secretHash!);

@@ -21,6 +21,8 @@ export const BOT_STYLES: { id: BotStyle; name: string }[] = [
   { id: 'trader', name: 'Активна торгівля' }, { id: 'builder', name: 'Стратегія будівництва' },
 ];
 export const BOT_NAMES = ['Оксана', 'Тарас', 'Соломія', 'Богдан', 'Леся', 'Остап', 'Мавка', 'Северин'];
+/** Партію, у якій стільки часу нікого немає, видаляємо. */
+export const EMPTY_GAME_MS = 30 * 60000;
 export const HOTEL_LEVEL = 5;
 export const MAX_TRADES_PER_TURN = 5;
 export const MAX_COUNTER_ROUNDS = 4;

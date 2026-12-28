@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS mandrivka.rooms (
 );
 CREATE INDEX IF NOT EXISTS rooms_owners_idx ON mandrivka.rooms USING gin (owners);
 CREATE INDEX IF NOT EXISTS rooms_status_idx ON mandrivka.rooms (status, updated_at);
--- Хто зараз на зв'язку.
+-- Хто зараз на зв'язку. Порожній conn: гравець вийшов о цій порі.
 CREATE TABLE IF NOT EXISTS mandrivka.presence (
   code  text NOT NULL REFERENCES mandrivka.rooms ON DELETE CASCADE,
   seat  text NOT NULL,
@@ -88,15 +88,18 @@ export class PostgresStore implements Store {
     return r ? (JSON.parse((await unzip(r.snapshot)).toString()) as RoomSnapshot) : null;
   }
   async exists(code: string) { return (await this.pool.query('SELECT 1 FROM mandrivka.rooms WHERE code=$1', [code])).rowCount! > 0; }
-  async prune(ms: number) {
-    return (await this.pool.query(`DELETE FROM mandrivka.rooms WHERE status <> 'playing' AND updated_at < now() - $1 * interval '1 millisecond'`, [ms])).rowCount ?? 0;
+  async prune(ms: number, live: string[]) {
+    await this.pool.query(`DELETE FROM mandrivka.saves WHERE updated_at < now() - $1 * interval '1 millisecond'`, [ms]);
+    return (await this.pool.query<{ code: string }>(
+      `DELETE FROM mandrivka.rooms r WHERE updated_at < now() - $1 * interval '1 millisecond' AND r.code <> ALL($2)
+         AND NOT EXISTS (SELECT 1 FROM mandrivka.presence p WHERE p.code = r.code AND p.at > now() - $1 * interval '1 millisecond') RETURNING code`, [ms, live])).rows.map(r => r.code);
   }
   async close() { await this.pool.end(); }
 
   readonly cluster: Cluster = {
     peek: async codes => {
       const q = await this.pool.query<{ code: string; rev: number; online: Record<string, string> | null }>(
-        `SELECT r.code, r.rev, (SELECT jsonb_object_agg(p.seat, p.conn) FROM mandrivka.presence p WHERE p.code = r.code AND p.at > now() - $2 * interval '1 millisecond') online
+        `SELECT r.code, r.rev, (SELECT jsonb_object_agg(p.seat, p.conn) FROM mandrivka.presence p WHERE p.code = r.code AND p.conn <> '' AND p.at > now() - $2 * interval '1 millisecond') online
          FROM mandrivka.rooms r WHERE r.code = ANY($1)`, [codes, PRESENCE_MS]);
       return new Map(q.rows.map(r => [r.code, { rev: r.rev, online: new Map(Object.entries(r.online ?? {})) }]));
     },
@@ -106,7 +109,7 @@ export class PostgresStore implements Store {
         `INSERT INTO mandrivka.presence (code, seat, conn) SELECT x.code, x.seat, x.conn FROM unnest($1::text[], $2::text[], $3::text[]) x(code, seat, conn) JOIN mandrivka.rooms r ON r.code = x.code
          ON CONFLICT (code, seat) DO UPDATE SET at=now() WHERE presence.conn = excluded.conn`, [l.map(s => s.code), l.map(s => s.seat), l.map(s => s.conn)]);
     },
-    gone: async s => { await this.pool.query('DELETE FROM mandrivka.presence WHERE code=$1 AND seat=$2 AND conn=$3', [s.code, s.seat, s.conn]); },
+    gone: async s => { await this.pool.query(`UPDATE mandrivka.presence SET conn='', at=now() WHERE code=$1 AND seat=$2 AND conn=$3`, [s.code, s.seat, s.conn]); },
   };
 
   readonly profiles: Profiles = {

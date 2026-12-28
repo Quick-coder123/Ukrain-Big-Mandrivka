@@ -53,7 +53,7 @@ function CloudInfo() {
 export function ExitDialog({ onClose }: { onClose: () => void }) {
   const ses = useGame(s => s.session), over = useGame(s => s.view?.phase === 'over');
   return <Sheet title="Вийти з партії?" size="s" onClose={onClose}>
-    <p>{over ? 'Партію завершено.' : ses?.kind === 'online' ? 'Можна повернутися в меню й зайти пізніше: місце залишиться за вами. Якщо залишити партію назовсім, за вас догравати буде бот.' : 'Партію збережено. Її можна продовжити з головного меню.'}</p>
+    <p>{over ? 'Партію завершено.' : ses?.kind === 'online' ? 'Можна повернутися в меню й зайти пізніше: місце залишиться за вами. Кімната, у якій 30 хвилин нікого немає, видаляється. Якщо залишити партію назовсім, за вас догравати буде бот.' : 'Партію збережено. Її можна продовжити з головного меню протягом 30 хвилин, потім вона видалиться.'}</p>
     <div className="col">{ses?.kind === 'online' && !over ? <><Btn kind="main" big onClick={() => online()?.detach()}>У меню, місце зберегти</Btn><Btn kind="danger" big onClick={() => ses.leave()}>Залишити партію назовсім</Btn></> : <Btn kind="main" big onClick={() => ses?.leave()}>До головного меню</Btn>}<Btn big onClick={onClose}>Грати далі</Btn></div>
   </Sheet>;
 }
