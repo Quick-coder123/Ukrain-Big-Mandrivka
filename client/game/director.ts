@@ -7,6 +7,8 @@ import { useSettings } from './settings';
 import { type Shot, WHOLE, game, useGame } from './store';
 
 interface Batch { view: GameView; events: GameEvent[]; ledger: Transaction[] }
+/** Найдовше очікування на камеру, мс. */
+const CAMERA_MS = 1600;
 const wait = (ms: number) => new Promise<void>(ok => setTimeout(ok, ms));
 let popupId = 0;
 
@@ -60,6 +62,7 @@ class Director {
     switch (e.type) {
       case 'orderRoll': case 'dice': {
         const own = e.type === 'dice' && this.look(e.player, { kind: 'dice' });
+        if (!own) await stage.settle(CAMERA_MS / k); // чужий кидок — на нерухомому полі
         audio.play('dice');
         await stage.roll(e.dice, 1500 / k);
         this.patch(() => ({ dice: e.dice }));
@@ -68,7 +71,7 @@ class Director {
       }
       case 'turn': game().set({ shot: WHOLE }); this.patch(() => ({ current: e.player, dice: null })); if (game().mine.includes(e.player)) audio.play('turn'); return wait(180 / k);
       case 'move':
-        this.look(e.player, { kind: 'token', player: e.player, to: e.to });
+        if (this.look(e.player, { kind: 'token', player: e.player, to: e.to }) && useSettings.getState().autoCamera) await wait(420 / k); // камера рушає від кубиків раніше за фішку
         if (e.jump) await stage.slide(e.player, e.to, 900 / k); else await stage.hop(e.player, e.path, (e.path.length > 12 ? 90 : 190) / k);
         this.patch(x => ({ players: x.players.map(p => (p.id === e.player ? { ...p, pos: e.to } : p)) }));
         audio.play('land'); stage.react(e.player, 'land');

@@ -127,9 +127,18 @@ const tests: Record<string, () => Promise<void>> = {
       ok(dice.kind === 'dice' && dice.y < dice.whole * 0.6, `${name}: кубики не крупним планом (${JSON.stringify(dice)})`);
       await p.waitForFunction(() => (window as any).__camera().kind === 'token', null, { timeout: 15000 }); await p.waitForTimeout(900); const tok = await cam(); await p.screenshot({ path: `${OUT}camera-${name}-token.png` });
       ok(tok.y < tok.whole * 0.75, `${name}: камера не біля фішки`);
+      // Кожен кадр: під час чужого кидка все нерухоме, а в переходах немає ривків.
+      await p.evaluate(`window.__log = []; (function f() { const c = __camera(); __log.push({ t: performance.now(), r: c.rolling && c.kind === 'board', f: c.frame }); requestAnimationFrame(f); })()`);
       for (let i = 0; i < 200 && (await saved(p)).current === me; i++) await step(p);
       await p.waitForFunction(() => (window as any).__camera().kind === 'board'); await p.waitForTimeout(1500); await p.screenshot({ path: `${OUT}camera-${name}-other.png` });
-      const far = await cam(); ok(Math.abs(far.y - far.whole) < far.whole * 0.05, `${name}: на чужому ході видно не все поле`); await p.context().close();
+      const far = await cam();
+      await p.waitForFunction(() => (window as any).__log.some((x: any) => x.r) && !(window as any).__camera().rolling, null, { timeout: 15000 });
+      const log: { t: number; r: boolean; f: number[] }[] = await p.evaluate(() => (window as any).__log), roll = log.filter(x => x.r), drift = Math.max(...[0, 1, 2, 3, 4].map(i => Math.max(...roll.map(x => x.f[i])) - Math.min(...roll.map(x => x.f[i])))), grow = Math.max(...[5, 6, 7, 8].map(i => Math.max(...roll.map(x => x.f[i])) - Math.min(...roll.map(x => x.f[i]))));
+      // Швидкість між намальованими кадрами: за ривка вона стрибнула б до десятків висот поля за секунду.
+      const drawn = log.filter((x, i) => !i || x.f[1] !== log[i - 1].f[1]), jump = Math.max(...drawn.slice(1).map((x, i) => Math.abs(x.f[1] - drawn[i].f[1]) / Math.max(33, x.t - drawn[i].t) * 1000 / far.whole));
+      console.log(`   ${name}: кадрів чужого кидка ${roll.length}, зсув камери ${drift.toFixed(3)}, поля ${grow.toFixed(1)} px, найбільша швидкість ${jump.toFixed(2)} висоти/с`);
+      ok(roll.length > 5 && drift < 0.25 && grow < 2, `${name}: камера рухається під час чужого кидка`); ok(jump < 3, `${name}: ривок камери`);
+      ok(Math.abs(far.y - far.whole) < far.whole * 0.05, `${name}: на чужому ході видно не все поле`); await p.context().close();
     }
   },
   async 'аукціон: ставка й пас'() {

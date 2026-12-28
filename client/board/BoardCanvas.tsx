@@ -62,9 +62,17 @@ function Deck({ x, z, color, edge, count }: { x: number; z: number; color: strin
 export interface Inset { left: number; right: number; top: number; bottom: number }
 const NO_INSET: Inset = { left: 0, right: 0, top: 0, bottom: 0 };
 
+/** Пружина з критичним згасанням: плавно розганяється, гальмує без коливань і не смикається, якщо ціль змінилася на льоту. */
+function spring(x: number, to: number, vel: number[], i: number, time: number, dt: number): number {
+  const w = 2 / time, e = Math.exp(-w * dt), d = x - to, t = (vel[i] + w * d) * dt;
+  vel[i] = (vel[i] - w * t) * e;
+  return to + (d + t) * e;
+}
+/** Плавність руху камери, с. */
+const SMOOTH = 0.36;
 /** Частка відстані до всього поля для крупних планів. */
 const DICE_VIEW = 0.36, TOKEN_VIEW = 0.46;
-function Rig({ S, board, shot, calm, attract, resetKey, inset }: { S: number; board: BoardConfig; shot: Shot; calm: boolean; attract: boolean; resetKey: number; inset: Inset }) {
+function Rig({ S, board, shot, calm, speed, attract, resetKey, inset }: { S: number; board: BoardConfig; shot: Shot; calm: boolean; speed: number; attract: boolean; resetKey: number; inset: Inset }) {
   const { camera, gl, size: full } = useThree(), { left, top } = inset, width = Math.max(80, full.width - left - inset.right), height = Math.max(80, full.height - top - inset.bottom), size = useMemo(() => ({ width, height }), [width, height]), ctl = useRef<OrbitControls | null>(null), touched = useRef(false), goal = useRef(new THREE.Vector3()), eye = useRef(new THREE.Vector3());
   const home = useMemo(() => {
     const cam = camera as THREE.PerspectiveCamera, aspect = size.width / size.height, tilt = aspect < 1.05 ? 0.14 : 0.5; // телефон — погляд майже згори
@@ -78,12 +86,6 @@ function Rig({ S, board, shot, calm, attract, resetKey, inset }: { S: number; bo
     }
     return { pos: dir.multiplyScalar(d).add(new THREE.Vector3(0, 0, 0.15)), target: new THREE.Vector3(0, 0, 0.15), d };
   }, [camera, size.width, size.height, S]);
-  useLayoutEffect(() => {
-    const cam = camera as THREE.PerspectiveCamera & { manual?: boolean };
-    cam.manual = true; // пропорції рахуємо самі, з урахуванням панелей
-    cam.setViewOffset(size.width, size.height, -left, -top, full.width, full.height);
-    cam.aspect = size.width / size.height; cam.updateProjectionMatrix();
-  }, [camera, size, left, top, full.width, full.height]);
   useEffect(() => {
     if (attract) return;
     const c = new OrbitControls(camera, gl.domElement);
@@ -93,44 +95,64 @@ function Rig({ S, board, shot, calm, attract, resetKey, inset }: { S: number; bo
     ctl.current = c;
     return () => { c.dispose(); ctl.current = null; };
   }, [camera, gl, attract, home.d]);
-  const near = useRef(false);
-  near.current = shot.kind !== 'board';
-  // Зміна розмірів під час крупного плану не скидає камеру: вона сама дотягнеться до нової цілі.
-  useEffect(() => { touched.current = false; if (near.current) return; camera.position.copy(home.pos); ctl.current?.target.copy(home.target); camera.lookAt(home.target); }, [home, camera, resetKey]);
-  // Новий план повертає керування камері; доти гравець може рухати поле сам.
-  useEffect(() => { touched.current = false; }, [shot]);
+  // Усі числа, з яких складається кадр: положення камери, точка погляду й вільна від панелей ділянка.
+  const now = useRef<number[]>([]), vel = useRef<number[]>(new Array(9).fill(0)), fresh = useRef(true), still = useRef(true);
+  const frame = useCallback((n: number[]) => {
+    const cam = camera as THREE.PerspectiveCamera & { manual?: boolean }, [w, h] = [n[7], n[8]];
+    cam.manual = true; // пропорції рахуємо самі, з урахуванням панелей
+    cam.setViewOffset(w, h, -n[5], -n[6], full.width, full.height);
+    cam.aspect = w / h; cam.updateProjectionMatrix();
+  }, [camera, full.width, full.height]);
+  // Новий розмір вікна — одразу новий кадр. Зміна панелей чи плану — плавний перехід.
+  useLayoutEffect(() => { fresh.current = true; touched.current = false; }, [full.width, full.height, camera]);
+  useEffect(() => { touched.current = false; }, [shot, resetKey]); // новий план повертає керування камері; доти гравець рухає поле сам
+  useEffect(() => { still.current = false; }, [shot, home, left, top, resetKey]);
+  useEffect(() => {
+    if (attract) return;
+    const actor = { still: () => still.current || touched.current };
+    stage.camera = actor;
+    return () => { if (stage.camera === actor) stage.camera = null; };
+  }, [attract]);
   // Положення камери читають наскрізні перевірки.
-  useEffect(() => { if (!attract) (window as { __camera?: unknown }).__camera = () => ({ y: camera.position.y, whole: home.pos.y, kind: shot.kind }); }, [attract, camera, shot, home]);
+  useEffect(() => { if (!attract) (window as { __camera?: unknown }).__camera = () => ({ y: camera.position.y, whole: home.pos.y, kind: shot.kind, rolling: stage.rolling, frame: [...now.current] }); }, [attract, camera, shot, home]);
   useFrame(({ clock }, dt) => {
-    if (attract) { const a = Math.sin(clock.elapsedTime * 0.09 + 0.7) * 0.55, wide = size.width > size.height; const d = S * (wide ? THREE.MathUtils.clamp((1.75 * size.height) / size.width, 0.98, 1.3) : 1.25); camera.position.set(Math.sin(a) * d, S * 0.52, Math.cos(a) * d); camera.lookAt(wide ? new THREE.Vector3(Math.sin(a - Math.PI / 2) * S * 0.3, 0, Math.cos(a - Math.PI / 2) * S * 0.3) : new THREE.Vector3(0, -S * 0.12, 0)); return; }
+    if (attract) { if (fresh.current) { fresh.current = false; frame([0, 0, 0, 0, 0, left, top, size.width, size.height]); } const a = Math.sin(clock.elapsedTime * 0.09 + 0.7) * 0.55, wide = size.width > size.height; const d = S * (wide ? THREE.MathUtils.clamp((1.75 * size.height) / size.width, 0.98, 1.3) : 1.25); camera.position.set(Math.sin(a) * d, S * 0.52, Math.cos(a) * d); camera.lookAt(wide ? new THREE.Vector3(Math.sin(a - Math.PI / 2) * S * 0.3, 0, Math.cos(a - Math.PI / 2) * S * 0.3) : new THREE.Vector3(0, -S * 0.12, 0)); return; }
     const c = ctl.current;
     if (!c) return;
-    if (!touched.current) {
-      const f = calm ? 1 : 1 - Math.exp(-Math.min(dt, 0.1) * 4.5);
-      if (shot.kind !== 'board') {
-        let [x, z] = DICE_SPOT, zoom = DICE_VIEW;
-        if (shot.kind === 'token') {
-          const s = slotOf(board, shot.to);
-          [x, z] = (calm ? null : stage.tokens.get(shot.player)?.at()) ?? [s.x, s.z]; x *= 0.86; z *= 0.86; zoom = TOKEN_VIEW;
-        }
-        goal.current.set(x, 0, z); eye.current.copy(home.pos).sub(home.target).multiplyScalar(zoom).add(goal.current);
-      } else { goal.current.copy(home.target); eye.current.copy(home.pos); }
-      c.target.lerp(goal.current, f); camera.position.lerp(eye.current, f);
+    const p = camera.position, n = now.current;
+    if (shot.kind === 'board') { goal.current.copy(home.target); eye.current.copy(home.pos); } else {
+      let [x, z] = DICE_SPOT, zoom = DICE_VIEW;
+      if (shot.kind === 'token') {
+        const s = slotOf(board, shot.to);
+        [x, z] = (calm ? null : stage.tokens.get(shot.player)?.at()) ?? [s.x, s.z]; x *= 0.86; z *= 0.86; zoom = TOKEN_VIEW;
+      }
+      goal.current.set(x, 0, z); eye.current.copy(home.pos).sub(home.target).multiplyScalar(zoom).add(goal.current);
     }
-    const m = S / 2; c.target.set(THREE.MathUtils.clamp(c.target.x, -m, m), 0, THREE.MathUtils.clamp(c.target.z, -m, m));
-    c.update();
+    const want = [eye.current.x, eye.current.y, eye.current.z, goal.current.x, goal.current.z, left, top, size.width, size.height];
+    if (fresh.current || calm) { fresh.current = false; for (let i = 0; i < 9; i++) { if (i > 4 || !touched.current) n[i] = want[i]; vel.current[i] = 0; } still.current = true; }
+    else {
+      if (touched.current) { n[0] = p.x; n[1] = p.y; n[2] = p.z; n[3] = c.target.x; n[4] = c.target.z; }
+      let off = 0;
+      for (let i = touched.current ? 5 : 0; i < 9; i++) { n[i] = spring(n[i], want[i], vel.current, i, SMOOTH / speed, Math.min(dt, 0.1)); off = Math.max(off, Math.abs(want[i] - n[i]) / (i < 5 ? home.d * 0.004 : 1.5)); }
+      if (touched.current) vel.current.fill(0, 0, 5);
+      still.current = off < 1;
+      if (!still.current) pace.until = performance.now() + 400; // доки камера летить, малюємо кожен кадр
+    }
+    frame(n);
+    if (touched.current) { const m = S / 2; c.target.set(THREE.MathUtils.clamp(c.target.x, -m, m), 0, THREE.MathUtils.clamp(c.target.z, -m, m)); c.update(); }
+    else { p.set(n[0], n[1], n[2]); c.target.set(n[3], 0, n[4]); camera.lookAt(c.target); }
   });
   return null;
 }
 /** Повна частота — лише коли щось рухається; у спокої поле малюється рідше й заощаджує батарею. */
-const pace = { full: true };
+const pace = { full: true, until: 0 };
 function Ticker({ idleFps }: { idleFps: number }) {
   const invalidate = useThree(s => s.invalidate), el = useThree(s => s.gl.domElement), busy = useGame(s => s.busy), live = useRef(0);
   useEffect(() => { live.current = performance.now() + (busy ? 1e12 : 1800); }, [busy]);
   useEffect(() => {
     let id = 0, last = 0;
     const touch = () => { live.current = Math.max(live.current, performance.now() + 1500); };
-    const loop = (t: number) => { id = requestAnimationFrame(loop); pace.full = t < live.current; if (pace.full || t - last >= 1000 / idleFps - 2) { last = t; invalidate(); } };
+    const loop = (t: number) => { id = requestAnimationFrame(loop); pace.full = t < Math.max(live.current, pace.until); if (pace.full || t - last >= 1000 / idleFps - 2) { last = t; invalidate(); } };
     for (const e of ['pointerdown', 'pointermove', 'wheel'] as const) el.addEventListener(e, touch, { passive: true });
     id = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(id); for (const e of ['pointerdown', 'pointermove', 'wheel'] as const) el.removeEventListener(e, touch); };
@@ -163,7 +185,7 @@ export function supportsWebGL(): boolean { try { return !!document.createElement
 
 interface Props { board: BoardConfig; view?: GameView | null; attract?: boolean; players?: PlayerState[]; onCell?: (i: number) => void; resetKey?: number; inset?: Inset }
 export function BoardCanvas({ board, view, attract = false, players, onCell, resetKey = 0, inset = NO_INSET }: Props) {
-  const { quality, shadows, autoCamera, reducedMotion } = useSettings(), g = useMemo(() => graphicsOf(quality, shadows), [quality, shadows]);
+  const { quality, shadows, autoCamera, reducedMotion, speed } = useSettings(), g = useMemo(() => graphicsOf(quality, shadows), [quality, shadows]);
   const S = boardSize(board), list = view?.players ?? players ?? [], shot = useGame(s => s.shot), inner = S / 2 - 1.5;
   const same = (p: PlayerState) => list.filter(o => !o.bankrupt && o.pos === p.pos && o.inJail === p.inJail);
   return (
@@ -184,7 +206,7 @@ export function BoardCanvas({ board, view, attract = false, players, onCell, res
       </Suspense>
       <Suspense fallback={null}><Dice mobile={g.mobile} shown={!!view?.dice} /></Suspense>
       {view && <Suspense fallback={null}><Pieces board={board} view={view} mobile={g.mobile} /></Suspense>}
-      <Rig S={S} board={board} shot={autoCamera ? shot : WHOLE} calm={reducedMotion} attract={attract} resetKey={resetKey} inset={inset} />
+      <Rig S={S} board={board} shot={autoCamera ? shot : WHOLE} calm={reducedMotion} speed={speed} attract={attract} resetKey={resetKey} inset={inset} />
       <Ticker idleFps={attract || !g.mobile ? 30 : 20} />
       <Adaptive max={g.dpr} />
     </Canvas>
