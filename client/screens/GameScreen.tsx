@@ -4,7 +4,7 @@ import { BoardCanvas, type Inset, supportsWebGL } from '@client/board/BoardCanva
 import { cellTitle } from '@client/board/boardTexture';
 import { EventCard } from '@client/cards/EventCard';
 import { nameOf } from '@client/game/text';
-import { game, useGame } from '@client/game/store';
+import { WHOLE, game, useGame } from '@client/game/store';
 import { Btn, IconBtn, TokenImg, clock } from '@client/components/ui';
 import { Icon } from '@client/components/Icon';
 import { Players } from '@client/ui/Players';
@@ -67,7 +67,7 @@ export function GameScreen() {
       <div className="g-board" ref={slot}>{!gl && <FlatBoard />}</div>
       <header className="g-tools">
         <span className="round">Хід {Math.max(1, v.turn)}</span><Timers />
-        {gl && <IconBtn icon="target" label="Показати все поле" onClick={() => setReset(n => n + 1)} />}
+        {gl && <IconBtn icon="target" label="Показати все поле" onClick={() => { game().set({ shot: WHOLE }); setReset(n => n + 1); }} />}
         <IconBtn icon="home" label="Власність" onClick={() => open({ type: 'manage', tab: 'all' })} />
         <IconBtn icon="chart" label="Фінансова статистика" onClick={() => open({ type: 'stats' })} />
         <IconBtn icon="list" label="Історія ходів" className="only-small" onClick={() => open({ type: 'history' })} />

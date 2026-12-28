@@ -115,6 +115,23 @@ const tests: Record<string, () => Promise<void>> = {
     const b = await page(PHONE, { save: old(31) }); await btn(b, /Проти комп/).waitFor(); ok(!(await btn(b, /Продовжити партію/).isVisible()) && !(await b.evaluate(() => localStorage.getItem('mandrivka.local'))), 'Стара партія лишилася');
     await b.context().close();
   },
+  async 'камера: свої кубики, потім фішка, чужий хід — усе поле'() {
+    // Висоту камери над полем читаємо з самої сцени: що нижче, то ближчий план.
+    const s = find(2, x => x.phase === 'preRoll' && x.turn > 8 && L(x).roll && !x.players.find(q => q.id === actorOf(x))!.inJail), me = actorOf(s)!;
+    for (const [name, ctx] of [['phone', PHONE], ['pc', PC]] as const) {
+      const p = await resume({ ...s, players: s.players.map(q => ({ ...q, bot: q.id === me ? null : q.bot ?? { difficulty: 'easy', style: 'builder' } })) } as GameState, ctx, { speed: 1 });
+      const cam = (): Promise<{ y: number; whole: number; kind: string }> => p.evaluate(() => (window as any).__camera());
+      await p.waitForFunction(() => (window as any).__camera, null, { timeout: 15000 }); await p.waitForTimeout(1500);
+      await btn(p, 'Кинути кубики').click();
+      await p.waitForFunction(() => (window as any).__camera().kind === 'dice'); await p.waitForTimeout(1900); const dice = await cam(); await p.screenshot({ path: `${OUT}camera-${name}-dice.png` });
+      ok(dice.kind === 'dice' && dice.y < dice.whole * 0.6, `${name}: кубики не крупним планом (${JSON.stringify(dice)})`);
+      await p.waitForFunction(() => (window as any).__camera().kind === 'token', null, { timeout: 15000 }); await p.waitForTimeout(900); const tok = await cam(); await p.screenshot({ path: `${OUT}camera-${name}-token.png` });
+      ok(tok.y < tok.whole * 0.75, `${name}: камера не біля фішки`);
+      for (let i = 0; i < 200 && (await saved(p)).current === me; i++) await step(p);
+      await p.waitForFunction(() => (window as any).__camera().kind === 'board'); await p.waitForTimeout(1500); await p.screenshot({ path: `${OUT}camera-${name}-other.png` });
+      const far = await cam(); ok(Math.abs(far.y - far.whole) < far.whole * 0.05, `${name}: на чужому ході видно не все поле`); await p.context().close();
+    }
+  },
   async 'аукціон: ставка й пас'() {
     const s = find(4, x => x.phase === 'auction' && x.turn > 8 && L(x).bid && x.auction!.bid > 0), p = await resume(s, PHONE), bid = L(s).minBid;
     await btn(p, 'Збільшити на 50 гривень').click(); await btn(p, 'Зробити ставку').click();

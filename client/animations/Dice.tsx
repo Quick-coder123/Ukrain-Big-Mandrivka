@@ -5,6 +5,8 @@ import { useModel } from '@client/tokens/models';
 import { stage } from './stage';
 
 const SIZE = 0.78;
+/** Де зупиняються кубики: сюди дивиться камера. */
+export const DICE_SPOT: [number, number] = [0, 0.9];
 /** Нормаль грані для кожного значення — як у моделі. */
 const FACE: Record<number, [number, number, number]> = { 1: [0, 1, 0], 6: [0, -1, 0], 3: [1, 0, 0], 4: [-1, 0, 0], 2: [0, 0, 1], 5: [0, 0, -1] };
 const UP = new THREE.Vector3(0, 1, 0);
@@ -27,7 +29,7 @@ export function Dice({ mobile, shown }: { mobile: boolean; shown: boolean }) {
         st.done?.();
         st.dice = d.map((v, i) => ({
           to: settle(v, Math.random() * 1.2 - 0.6), axis: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), spin: 12 + Math.random() * 6,
-          from: new THREE.Vector3((i ? 1 : -1) * 0.8 + 2.4, 0, 3.4), rest: new THREE.Vector3((i ? 0.72 : -0.72) + Math.random() * 0.16, 0, 0.9 + (Math.random() - 0.5) * 0.7),
+          from: new THREE.Vector3((i ? 1 : -1) * 0.8 + 2.4, 0, 3.4), rest: new THREE.Vector3((i ? 0.72 : -0.72) + Math.random() * 0.16, 0, DICE_SPOT[1] + (Math.random() - 0.5) * 0.7),
         }));
         st.t = 0; st.ms = ms; st.done = ok;
       }),

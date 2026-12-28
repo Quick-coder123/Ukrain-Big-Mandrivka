@@ -1,9 +1,10 @@
 import type { GameEvent, GameView, Transaction } from '@shared/types';
 import { CARDS } from '@shared/config';
+import { OWN_DICE_MS } from '@shared/constants/pace';
 import { audio } from '@client/audio/audio';
 import { stage } from '@client/animations/stage';
 import { useSettings } from './settings';
-import { game, useGame } from './store';
+import { type Shot, WHOLE, game, useGame } from './store';
 
 interface Batch { view: GameView; events: GameEvent[]; ledger: Transaction[] }
 const wait = (ms: number) => new Promise<void>(ok => setTimeout(ok, ms));
@@ -20,7 +21,7 @@ class Director {
     this.epoch++;
     this.queue = [];
     game().card?.done();
-    game().set({ view, events, ledger, busy: false, pending: false, card: null, popups: [] });
+    game().set({ view, events, ledger, busy: false, pending: false, card: null, popups: [], shot: WHOLE });
     if (!this.running) game().session?.idle();
   }
   stop(): void { this.epoch++; this.queue = []; game().card?.done(); }
@@ -50,18 +51,24 @@ class Director {
     const s = useSettings.getState();
     return (s.reducedMotion ? 4 : s.speed) * (this.queue.length > 3 ? 4 : this.queue.length > 1 ? 1.8 : 1) * (document.hidden ? 20 : 1);
   }
+  /** Свій хід показуємо зблизька, чужий — з усім полем. */
+  private look(player: string, near: Shot): boolean { const own = game().mine.includes(player); game().set({ shot: own ? near : WHOLE }); return own; }
   private patch(f: (v: GameView) => Partial<GameView>): void { useGame.setState(s => (s.view ? { view: { ...s.view, ...f(s.view) } } : {})); }
 
   private async play(e: GameEvent): Promise<void> {
     const k = this.k, v = game().view!;
     switch (e.type) {
-      case 'orderRoll': case 'dice':
+      case 'orderRoll': case 'dice': {
+        const own = e.type === 'dice' && this.look(e.player, { kind: 'dice' });
         audio.play('dice');
         await stage.roll(e.dice, 1500 / k);
         this.patch(() => ({ dice: e.dice }));
-        return wait(260 / k);
-      case 'turn': this.patch(() => ({ current: e.player, dice: null })); if (game().mine.includes(e.player)) audio.play('turn'); return wait(180 / k);
+        // Свій кидок тримаємо в кадрі, щоб устигнути прочитати, скільки випало.
+        return wait(own && useSettings.getState().autoCamera && !document.hidden ? Math.max(650, OWN_DICE_MS / k) : 260 / k);
+      }
+      case 'turn': game().set({ shot: WHOLE }); this.patch(() => ({ current: e.player, dice: null })); if (game().mine.includes(e.player)) audio.play('turn'); return wait(180 / k);
       case 'move':
+        this.look(e.player, { kind: 'token', player: e.player, to: e.to });
         if (e.jump) await stage.slide(e.player, e.to, 900 / k); else await stage.hop(e.player, e.path, (e.path.length > 12 ? 90 : 190) / k);
         this.patch(x => ({ players: x.players.map(p => (p.id === e.player ? { ...p, pos: e.to } : p)) }));
         audio.play('land'); stage.react(e.player, 'land');
@@ -96,7 +103,7 @@ class Director {
       case 'tradeAccepted': audio.play('deal'); return wait(400 / k);
       case 'tradeDeclined': if (game().mine.includes(e.offer.from)) game().say(`${v.players.find(p => p.id === e.offer.to)?.name}: угоду відхилено`); return;
       case 'bankrupt': audio.play('bankrupt'); stage.react(e.player, 'bankrupt'); return wait(1500 / k);
-      case 'over': audio.play('win'); stage.react(e.winner, 'win'); return wait(1400 / k);
+      case 'over': game().set({ shot: WHOLE }); audio.play('win'); stage.react(e.winner, 'win'); return wait(1400 / k);
       default: return;
     }
   }

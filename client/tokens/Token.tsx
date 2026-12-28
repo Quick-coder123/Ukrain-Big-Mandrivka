@@ -37,6 +37,7 @@ export function Token({ board, player, index, total, active, mobile, calm }: Pro
         const [x, z] = tokenSpot(board, cell, 0, 1, board.cells[cell].type === 'jail');
         st.legs = [{ x, z, ms, high: 2.4, cell }]; st.from = { x: root.current!.position.x, z: root.current!.position.z }; st.t = 0; st.done = ok;
       }),
+      at: () => (root.current ? [root.current.position.x, root.current.position.z] : null),
       react: r => { st.react = r; st.rt = 0; },
     };
     stage.tokens.set(player.id, actor);

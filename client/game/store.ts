@@ -15,6 +15,9 @@ export interface Session {
   idle(): void;
   leave(): void;
 }
+/** Що показує камера: усе поле, кубики чи фішку. to — клітинка, куди йде фішка. */
+export type Shot = { kind: 'board' } | { kind: 'dice' } | { kind: 'token'; player: PlayerId; to: number };
+export const WHOLE: Shot = { kind: 'board' };
 export interface Popup { id: number; player: PlayerId; amount: number }
 export interface CardShow { player: PlayerId; card: string; done: () => void; auto: boolean }
 
@@ -25,7 +28,7 @@ interface Store {
   events: GameEvent[]; ledger: Transaction[]; room: RoomView | null; roomAt: number; chat: ChatLine[]; unread: number; connection: 'ok' | 'lost' | 'connecting';
   /** Місця, якими керують із цього пристрою. */
   mine: PlayerId[]; viewer: PlayerId | null; hideFinance: boolean; /** Локальний годинник партії, мс. */ timeLeft: number | null;
-  card: CardShow | null; popups: Popup[]; toast: { id: number; text: string; bad: boolean } | null;
+  shot: Shot; card: CardShow | null; popups: Popup[]; toast: { id: number; text: string; bad: boolean } | null;
   set(p: Partial<Store>): void;
   open(d: Dialog | null): void;
   say(text: string, bad?: boolean): void;
@@ -33,7 +36,7 @@ interface Store {
 let n = 0;
 export const useGame = create<Store>()(set => ({
   screen: 'menu', createMode: 'bots', dialog: null, session: null, view: null, busy: false, pending: false, events: [], ledger: [], room: null, roomAt: 0, chat: [], unread: 0, connection: 'ok',
-  mine: [], viewer: null, hideFinance: false, timeLeft: null, card: null, popups: [], toast: null,
+  mine: [], viewer: null, hideFinance: false, timeLeft: null, shot: WHOLE, card: null, popups: [], toast: null,
   set: p => set(p),
   open: dialog => set({ dialog }),
   say: (text, bad = false) => {
@@ -44,5 +47,5 @@ export const useGame = create<Store>()(set => ({
 }));
 export const game = useGame.getState;
 export function resetGame(): void {
-  game().set({ session: null, view: null, busy: false, pending: false, events: [], ledger: [], room: null, chat: [], unread: 0, mine: [], viewer: null, hideFinance: false, timeLeft: null, card: null, popups: [], dialog: null, connection: 'ok' });
+  game().set({ session: null, view: null, busy: false, pending: false, events: [], ledger: [], room: null, chat: [], unread: 0, mine: [], viewer: null, hideFinance: false, timeLeft: null, shot: WHOLE, card: null, popups: [], dialog: null, connection: 'ok' });
 }

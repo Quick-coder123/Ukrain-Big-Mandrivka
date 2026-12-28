@@ -1,5 +1,7 @@
 import type { GameEvent } from '@shared/types';
 
+/** Скільки кубики лишаються в кадрі після свого кидка, мс. */
+export const OWN_DICE_MS = 1000;
 /** Приблизна тривалість показу подій у клієнті, мс. Сервер чекає на неї, щоб бот не випереджав анімації. */
 export function showTime(events: GameEvent[]): number {
   let ms = 0;

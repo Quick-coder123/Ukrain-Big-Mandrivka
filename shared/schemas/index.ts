@@ -43,7 +43,7 @@ export const playerSettings = z.strictObject({
   at: z.number().int().min(0),
   settings: z.object({
     music: z.number().min(0).max(1), effects: z.number().min(0).max(1), muted: z.boolean(), quality: z.enum(['auto', 'low', 'medium', 'high']), shadows: z.boolean(),
-    speed: z.union([z.literal(1), z.literal(1.75), z.literal(3)]), follow: z.boolean(), reducedMotion: z.boolean(), name: z.string().max(18), rules: roomSettings.nullable(),
+    speed: z.union([z.literal(1), z.literal(1.75), z.literal(3)]), autoCamera: z.boolean(), reducedMotion: z.boolean(), name: z.string().max(18), rules: roomSettings.nullable(),
   }).partial(),
 });
 export type SyncedSettings = z.infer<typeof playerSettings>['settings'];

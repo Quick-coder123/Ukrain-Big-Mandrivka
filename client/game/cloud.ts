@@ -85,7 +85,7 @@ export async function fetchSave(id: string): Promise<Save> { return (await call(
 
 /* ---------- Налаштування ---------- */
 
-const FIELDS = ['music', 'effects', 'muted', 'quality', 'shadows', 'speed', 'follow', 'reducedMotion', 'name', 'rules'] as const;
+const FIELDS = ['music', 'effects', 'muted', 'quality', 'shadows', 'speed', 'autoCamera', 'reducedMotion', 'name', 'rules'] as const;
 const pick = (): SyncedSettings => { const s = useSettings.getState(); return Object.fromEntries(FIELDS.map(k => [k, s[k]])) as SyncedSettings; };
 let applying = false, setTimer = 0, sentAs = '';
 function sendSettings(): void {

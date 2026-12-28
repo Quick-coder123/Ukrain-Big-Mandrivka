@@ -2,7 +2,7 @@ import type { PlayerId } from '@shared/types';
 
 export type Reaction = 'land' | 'buy' | 'gain' | 'pay' | 'bankrupt' | 'win';
 /** Те, чим сцена вміє рухати на прохання режисера. */
-export interface TokenActor { hop(path: number[], stepMs: number): Promise<void>; slide(cell: number, ms: number): Promise<void>; react(r: Reaction): void }
+export interface TokenActor { hop(path: number[], stepMs: number): Promise<void>; slide(cell: number, ms: number): Promise<void>; react(r: Reaction): void; /** Де фішка просто зараз. */ at(): [number, number] | null }
 export interface DiceActor { roll(dice: [number, number], ms: number): Promise<void> }
 
 /** Місток між логікою показу та 3D-сценою. Без сцени анімації просто пропускаються. */

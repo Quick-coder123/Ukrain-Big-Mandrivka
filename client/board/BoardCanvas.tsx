@@ -6,7 +6,9 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { BoardConfig, GameView, PlayerState } from '@shared/types';
 import { Dice } from '@client/animations/Dice';
 import { type Graphics, graphicsOf, useSettings } from '@client/game/settings';
-import { useGame } from '@client/game/store';
+import { type Shot, WHOLE, useGame } from '@client/game/store';
+import { stage } from '@client/animations/stage';
+import { DICE_SPOT } from '@client/animations/Dice';
 import { Token } from '@client/tokens/Token';
 import { paintBoard } from './boardTexture';
 import { boardSize, slotOf } from './layout';
@@ -60,7 +62,9 @@ function Deck({ x, z, color, edge, count }: { x: number; z: number; color: strin
 export interface Inset { left: number; right: number; top: number; bottom: number }
 const NO_INSET: Inset = { left: 0, right: 0, top: 0, bottom: 0 };
 
-function Rig({ S, focus, follow, attract, resetKey, inset }: { S: number; focus: [number, number] | null; follow: boolean; attract: boolean; resetKey: number; inset: Inset }) {
+/** Частка відстані до всього поля для крупних планів. */
+const DICE_VIEW = 0.36, TOKEN_VIEW = 0.46;
+function Rig({ S, board, shot, calm, attract, resetKey, inset }: { S: number; board: BoardConfig; shot: Shot; calm: boolean; attract: boolean; resetKey: number; inset: Inset }) {
   const { camera, gl, size: full } = useThree(), { left, top } = inset, width = Math.max(80, full.width - left - inset.right), height = Math.max(80, full.height - top - inset.bottom), size = useMemo(() => ({ width, height }), [width, height]), ctl = useRef<OrbitControls | null>(null), touched = useRef(false), goal = useRef(new THREE.Vector3()), eye = useRef(new THREE.Vector3());
   const home = useMemo(() => {
     const cam = camera as THREE.PerspectiveCamera, aspect = size.width / size.height, tilt = aspect < 1.05 ? 0.14 : 0.5; // телефон — погляд майже згори
@@ -89,15 +93,28 @@ function Rig({ S, focus, follow, attract, resetKey, inset }: { S: number; focus:
     ctl.current = c;
     return () => { c.dispose(); ctl.current = null; };
   }, [camera, gl, attract, home.d]);
-  useEffect(() => { touched.current = false; camera.position.copy(home.pos); ctl.current?.target.copy(home.target); camera.lookAt(home.target); }, [home, camera, resetKey]);
-  useEffect(() => { if (follow) touched.current = false; }, [focus?.[0], focus?.[1], follow]); // eslint-disable-line
+  const near = useRef(false);
+  near.current = shot.kind !== 'board';
+  // Зміна розмірів під час крупного плану не скидає камеру: вона сама дотягнеться до нової цілі.
+  useEffect(() => { touched.current = false; if (near.current) return; camera.position.copy(home.pos); ctl.current?.target.copy(home.target); camera.lookAt(home.target); }, [home, camera, resetKey]);
+  // Новий план повертає керування камері; доти гравець може рухати поле сам.
+  useEffect(() => { touched.current = false; }, [shot]);
+  // Положення камери читають наскрізні перевірки.
+  useEffect(() => { if (!attract) (window as { __camera?: unknown }).__camera = () => ({ y: camera.position.y, whole: home.pos.y, kind: shot.kind }); }, [attract, camera, shot, home]);
   useFrame(({ clock }, dt) => {
     if (attract) { const a = Math.sin(clock.elapsedTime * 0.09 + 0.7) * 0.55, wide = size.width > size.height; const d = S * (wide ? THREE.MathUtils.clamp((1.75 * size.height) / size.width, 0.98, 1.3) : 1.25); camera.position.set(Math.sin(a) * d, S * 0.52, Math.cos(a) * d); camera.lookAt(wide ? new THREE.Vector3(Math.sin(a - Math.PI / 2) * S * 0.3, 0, Math.cos(a - Math.PI / 2) * S * 0.3) : new THREE.Vector3(0, -S * 0.12, 0)); return; }
     const c = ctl.current;
     if (!c) return;
     if (!touched.current) {
-      const f = 1 - Math.exp(-Math.min(dt, 0.1) * 3);
-      if (follow && focus) { goal.current.set(focus[0] * 0.8, 0, focus[1] * 0.8); eye.current.copy(goal.current).addScaledVector(home.pos.clone().sub(home.target).normalize(), home.d * 0.52); } else { goal.current.copy(home.target); eye.current.copy(home.pos); }
+      const f = calm ? 1 : 1 - Math.exp(-Math.min(dt, 0.1) * 4.5);
+      if (shot.kind !== 'board') {
+        let [x, z] = DICE_SPOT, zoom = DICE_VIEW;
+        if (shot.kind === 'token') {
+          const s = slotOf(board, shot.to);
+          [x, z] = (calm ? null : stage.tokens.get(shot.player)?.at()) ?? [s.x, s.z]; x *= 0.86; z *= 0.86; zoom = TOKEN_VIEW;
+        }
+        goal.current.set(x, 0, z); eye.current.copy(home.pos).sub(home.target).multiplyScalar(zoom).add(goal.current);
+      } else { goal.current.copy(home.target); eye.current.copy(home.pos); }
       c.target.lerp(goal.current, f); camera.position.lerp(eye.current, f);
     }
     const m = S / 2; c.target.set(THREE.MathUtils.clamp(c.target.x, -m, m), 0, THREE.MathUtils.clamp(c.target.z, -m, m));
@@ -146,9 +163,8 @@ export function supportsWebGL(): boolean { try { return !!document.createElement
 
 interface Props { board: BoardConfig; view?: GameView | null; attract?: boolean; players?: PlayerState[]; onCell?: (i: number) => void; resetKey?: number; inset?: Inset }
 export function BoardCanvas({ board, view, attract = false, players, onCell, resetKey = 0, inset = NO_INSET }: Props) {
-  const { quality, shadows, follow, reducedMotion } = useSettings(), g = useMemo(() => graphicsOf(quality, shadows), [quality, shadows]);
-  const S = boardSize(board), list = view?.players ?? players ?? [], cur = view?.players.find(p => p.id === view.current);
-  const focus = cur ? ((): [number, number] => { const s = slotOf(board, cur.pos); return [s.x, s.z]; })() : null, inner = S / 2 - 1.5;
+  const { quality, shadows, autoCamera, reducedMotion } = useSettings(), g = useMemo(() => graphicsOf(quality, shadows), [quality, shadows]);
+  const S = boardSize(board), list = view?.players ?? players ?? [], shot = useGame(s => s.shot), inner = S / 2 - 1.5;
   const same = (p: PlayerState) => list.filter(o => !o.bankrupt && o.pos === p.pos && o.inJail === p.inJail);
   return (
     <Canvas flat frameloop="demand" key={`${g.antialias}/${g.shadows}`} shadows={g.shadows ? 'percentage' : false} dpr={g.dpr} gl={{ antialias: g.antialias, powerPreference: 'high-performance' }} camera={{ fov: 32, near: 0.5, far: 120, position: [0, 20, 12] }} style={{ touchAction: 'none' }} aria-label="Ігрове поле">
@@ -168,7 +184,7 @@ export function BoardCanvas({ board, view, attract = false, players, onCell, res
       </Suspense>
       <Suspense fallback={null}><Dice mobile={g.mobile} shown={!!view?.dice} /></Suspense>
       {view && <Suspense fallback={null}><Pieces board={board} view={view} mobile={g.mobile} /></Suspense>}
-      <Rig S={S} focus={focus} follow={follow} attract={attract} resetKey={resetKey} inset={inset} />
+      <Rig S={S} board={board} shot={autoCamera ? shot : WHOLE} calm={reducedMotion} attract={attract} resetKey={resetKey} inset={inset} />
       <Ticker idleFps={attract || !g.mobile ? 30 : 20} />
       <Adaptive max={g.dpr} />
     </Canvas>
