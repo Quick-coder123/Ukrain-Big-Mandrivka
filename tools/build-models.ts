@@ -10,10 +10,11 @@ import { Document, Logger, NodeIO, type Material } from '@gltf-transform/core';
 import { KHRMeshQuantization } from '@gltf-transform/extensions';
 import { dedup, prune, quantize, weld } from '@gltf-transform/functions';
 import sharp from 'sharp';
+import { type Clay, type F, type P3, carve, clamp, cross, ell, grow, melt, mesh, mirror, mix, orb, plate, poly, shade, slab, smooth, spin, sweep, tau, turn, union } from './art/sculpt';
 
 type Mat = { color: string; metal?: number; rough?: number; glow?: string; tex?: string; twoSided?: boolean };
 interface Part { g: THREE.BufferGeometry; m: string }
-interface Model { parts: Part[]; mats: Record<string, Mat>; fit?: boolean }
+interface Model { parts: Part[]; mats: Record<string, Mat>; fit?: boolean; /** Поле всієї моделі для затінення щілин. */ scene?: F }
 const quiet = new Logger(Logger.Verbosity.ERROR);
 let Q = 1; // множник деталізації
 const seg = (n: number, min = 6) => Math.max(min, Math.round(n * Q));
@@ -30,7 +31,6 @@ const turned = (pts: [number, number][], n = 40) => new THREE.LatheGeometry(pts.
 const ball = (r: number, n = 24) => new THREE.SphereGeometry(r, seg(n, 8), seg(n * 0.7, 6));
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 const tube = (pts: [number, number, number][], r: number, n = 20) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), seg(n, 5), r, seg(10, 5));
-const extrude = (s: THREE.Shape, depth: number, bevel: number) => { const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: seg(3, 1), curveSegments: seg(14, 5) }); g.translate(0, 0, -depth / 2); return g; };
 
 /* ---------- Текстури ---------- */
 const svg = (w: number, h: number, b: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${b}</svg>`;
@@ -45,8 +45,8 @@ const pane = (x: number, y: number, w: number, h: number, frame: string, glass: 
 const flowerBox = (x: number, y: number, w: number) => `<rect x="${x}" y="${y}" width="${w}" height="13" rx="4" fill="#5d4a2c"/>${rep(9, i => `<circle cx="${x + (w / 8) * i}" cy="${y - 2 - (i % 2) * 5}" r="7" fill="#4b7a2c"/>`)}${rep(7, i => `<circle cx="${x + 5 + ((w - 10) / 6) * i}" cy="${y - 6 - (i % 2) * 4}" r="4.6" fill="${i % 3 ? '#e2412a' : '#ff8a3a'}"/>`)}`;
 const hotelWin = (x: number, y: number) => pane(x, y, 38, 42, '#9a5b26', '#ffc62e', '#fff0a0');
 const eggPanel = (x: number, i: number) => {
-  const c = '#f3dcae', r = '#cf2a1b';
-  return `<path d="M${x + 85.33} 118 V394" stroke="${c}" stroke-width="6"/>` + (i % 2
+  const c = '#f0d6a2', r = '#c9230f';
+  return `<path d="M${x + 79} 118 V394 M${x + 92} 118 V394" stroke="${c}" stroke-width="4.500"/>` + (i % 2
     ? `<path d="M${x - 68} 150 L${x - 40} 172 L${x} 128 L${x + 40} 172 L${x + 68} 150 L${x + 58} 205 L${x + 78} 256 L${x + 58} 307 L${x + 68} 362 L${x + 40} 340 L${x} 384 L${x - 40} 340 L${x - 68} 362 L${x - 58} 307 L${x - 78} 256 L${x - 58} 205Z" fill="${c}"/><path d="M${x} 150 L${x + 58} 256 L${x} 362 L${x - 58} 256Z" fill="${r}"/>${rep(4, k => petal(x, 256, k % 2 ? 46 : 60, 15, k * 90, c, 0))}<circle cx="${x}" cy="256" r="9" fill="#efa41c"/>`
     : `${rep(16, k => petal(x, 256, k % 2 ? 78 : 104, 21, k * 22.5, c, 0))}<circle cx="${x}" cy="256" r="62" fill="${c}"/>${rep(8, k => petal(x, 256, 78, 23, k * 45, r))}${rep(8, k => `<path d="M${x} 256 V186" stroke="${c}" stroke-width="3.500" transform="rotate(${k * 45 + 22.5} ${x} 256)"/>`)}<circle cx="${x}" cy="256" r="13" fill="#efa41c"/>`);
 };
@@ -54,19 +54,19 @@ const TEX: Record<string, string> = {
   wood: svg(256, 256, `<rect width="256" height="256" fill="#a87444"/>${rep(26, i => `<path d="M0 ${i * 10} C60 ${i * 10 + 6} 120 ${i * 10 - 7} 256 ${i * 10 + 3}" stroke="${i % 3 ? '#8f5f34' : '#bb8752'}" stroke-width="${1.5 + (i % 4)}" fill="none"/>`)}`),
   gold: svg(128, 128, `<rect width="128" height="128" fill="#eeb024"/>${speck(128, 128, 40, '#f9c948', '#d99a15')}`),
   leaf: svg(256, 256, `<rect width="256" height="256" fill="#4f9a2a"/>${speck(256, 256, 40, '#63ad35', '#3f8422')}<path d="M128 0 V256" stroke="#2f6d1b" stroke-width="7"/>${rep(5, i => `<path d="M128 ${70 + i * 44} L${20} ${18 + i * 44} M128 ${70 + i * 44} L236 ${18 + i * 44}" stroke="#2f6d1b" stroke-width="4"/><path d="M128 ${76 + i * 44} L20 ${24 + i * 44} M128 ${76 + i * 44} L236 ${24 + i * 44}" stroke="#86c653" stroke-width="3"/>`)}`),
-  egg: svg(1024, 512, `<rect width="1024" height="512" fill="#231815"/>${rep(7, i => eggPanel(i * 170.667, i))}
+  egg: svg(1024, 512, `<rect width="1024" height="512" fill="#2a1d17"/>${speck(1024, 512, 60, '#3a2a21', '#1d130f', 0.5)}${rep(7, i => eggPanel(i * 170.667, i))}
     ${[[92, 1], [420, -1]].map(([y, d]) => `<rect y="${d > 0 ? y - 34 : y}" width="1024" height="34" fill="#ee9d1e"/><rect y="${y - (d > 0 ? 0 : 14)}" width="1024" height="14" fill="#cf2a1b"/><rect y="${y + (d > 0 ? 14 : -20)}" width="1024" height="6" fill="#f3dcae"/>${rep(24, i => `<path d="M${i * 42.67} ${y - d * 34} l21.3 ${d * 20} 21.4 ${-d * 20} v${-d * 6} h-42.7Z" fill="#231815"/><path d="M${i * 42.67} ${y - d * 34} l21.3 ${d * 20} 21.4 ${-d * 20}" stroke="#f3dcae" stroke-width="4" fill="none"/>`)}`).join('')}
     ${rep(12, i => `<path d="M${i * 85.33} 40 V0 M${i * 85.33} 472 V512" stroke="#f3dcae" stroke-width="6"/>${i % 2 ? `<path d="M${i * 85.33 + 30} 44 L${i * 85.33 + 42} 4 L${i * 85.33 + 55} 44Z M${i * 85.33 + 30} 468 L${i * 85.33 + 42} 508 L${i * 85.33 + 55} 468Z" fill="#cf2a1b"/>` : ''}`)}`),
-  shirt: svg(512, 256, `<rect width="512" height="256" fill="#fbf3e2"/>${speck(512, 256, 24, '#ffffff', '#f1e4cb', 0.4)}<path d="M246 256 L256 150 L266 256Z" fill="#c92f17"/>${rep(6, j => [-1, 1].map(k => `<path d="M${256 + k * 27} ${20 + j * 38} l13 17 -13 17 -13 -17Z" fill="#d23420"/><circle cx="${256 + k * 27}" cy="${37 + j * 38}" r="4" fill="#fbf3e2"/><circle cx="${256 + k * 47}" cy="${20 + j * 38}" r="4.500" fill="#d23420"/><circle cx="${256 + k * 8}" cy="${22 + j * 38}" r="5" fill="#d23420"/>`).join(''))}`),
-  pants: svg(256, 64, `<rect width="256" height="64" fill="#cf2a1d"/>${rep(16, i => `<rect x="${i * 16}" width="5" height="64" fill="#ad1c14"/><rect x="${i * 16 + 7}" width="4" height="64" fill="#e2483a"/>`)}`),
-  wing: svg(128, 256, `<rect width="128" height="256" fill="#1f62c4"/><rect y="96" width="128" height="52" fill="#ffd21f"/>`),
-  melon: svg(1024, 256, `<rect width="1024" height="256" fill="#86b832"/>${rep(11, i => { const x = i * 102.4, w = (j: number) => 23 + 7 * Math.sin(j * 1.9 + i * 1.3), e = (j: number) => 4 * Math.sin(j * 2.7 + i); return `<path d="M${x - w(0)} 0 ${rep(17, j => `L${x - w(j) + e(j)} ${j * 16}`)} ${rep(17, j => `L${x + w(16 - j + 0.7) + e(16 - j)} ${(16 - j) * 16}`)}Z" fill="#2c6b1c" stroke="#1f5414" stroke-width="3" stroke-linejoin="round"/>`; })}`),
-  flesh: svg(512, 512, `<rect width="512" height="512" fill="#3c7d22"/><circle cx="256" cy="256" r="243" fill="#f6ecb4"/><circle cx="256" cy="256" r="218" fill="#f2674c"/><circle cx="256" cy="256" r="208" fill="#ea3d2c"/>${[[92, 4], [160, 6]].map(([r, n]) => rep(n + 1, i => { const a = Math.PI * (0.1 + (0.8 * i) / n), x = 256 + r * Math.cos(a), y = 256 + r * Math.sin(a); return `<g transform="rotate(${(a * 180) / Math.PI - 90} ${x} ${y})"><path d="M${x} ${y - 25} C${x - 20} ${y + 2} ${x - 12} ${y + 21} ${x} ${y + 21} C${x + 12} ${y + 21} ${x + 20} ${y + 2} ${x} ${y - 25}Z" fill="#2b140c"/></g>`; })).join('')}`),
+  shirt: svg(272, 360, (() => { const c = '#cc2a14', w = '#f6e6c8'; return `<rect width="272" height="360" fill="${w}"/><path d="M96 0 L136 74 L176 0Z" fill="${c}"/><path d="M116 0 L136 40 L156 0Z" fill="#8f1a0c"/>${[-1, 1].map(d => `<g transform="translate(136 0) scale(${d} 1)"><path d="M100 20 Q58 40 66 78 Q74 112 40 122" stroke="${c}" stroke-width="19" fill="none" stroke-linecap="round"/><path d="M104 330 Q62 312 68 270 Q74 236 38 226" stroke="${c}" stroke-width="19" fill="none" stroke-linecap="round"/>${[[98, 58, 11], [102, 96, 9], [92, 130, 12], [58, 158, 12], [98, 174, 10], [60, 196, 10], [94, 218, 12], [102, 256, 9], [98, 294, 11], [36, 44, 9], [40, 318, 10], [36, 82, 8], [36, 276, 9]].map(([x, y, q]) => `<ellipse cx="${x}" cy="${y}" rx="${q * 1.35}" ry="${q * 1.6}" fill="${c}"/>`).join('')}</g>`).join('')}<path d="M136 84 L162 126 L136 168 L110 126Z M136 176 L170 226 L136 276 L102 226Z M136 284 L158 316 L136 348 L114 316Z" fill="${c}"/><circle cx="136" cy="126" r="9" fill="${w}"/><path d="M136 200 L152 226 L136 252 L120 226Z" fill="${w}"/><circle cx="136" cy="226" r="7" fill="${c}"/>`; })()),
+  wing: svg(512, 1024, `<rect width="512" height="1024" fill="#1656bd"/><path d="M0 268 L120 268 Q300 330 430 352 Q446 356 446 368 V386 Q446 396 432 396 L0 398Z" fill="#ffb800"/><path d="M0 858 L40 858 Q130 890 178 898 Q186 900 186 908 V922 Q186 930 176 930 L0 930Z" fill="#ffb800"/>`),
+  viburnum: svg(600, 460, `<defs><linearGradient id="g" x1="1" x2="0" y2="1"><stop offset="0" stop-color="#286a08"/><stop offset="1" stop-color="#44900f"/></linearGradient></defs><rect width="600" height="460" fill="url(#g)"/><g transform="scale(2) translate(-20 -60)">${`M300 150 C222 166 124 214 40 276|M262 160 C240 128 214 98 194 76|M222 174 C184 140 140 118 100 104|M176 194 C140 180 104 178 70 181|M130 220 C104 212 84 212 66 216|M246 166 Q246 184 236 196|M206 182 Q194 206 174 224|M156 207 Q134 226 102 238`.split('|').map((d, i) => `<path d="${d}" stroke="#2f7a0a" stroke-width="${i ? 5 : 8}" fill="none" stroke-linecap="round"/><path d="${d}" stroke="#83b838" stroke-width="${i ? 1.6 : 3}" fill="none" stroke-linecap="round"/>`).join('')}</g>`),
+  melon: svg(1408, 512, `<defs><linearGradient id="l" x2="0" y2="1"><stop offset="0" stop-color="#a9d23a"/><stop offset=".5" stop-color="#9acb35"/><stop offset="1" stop-color="#7fae28"/></linearGradient><linearGradient id="d" x2="0" y2="1"><stop offset="0" stop-color="#3f8a1f"/><stop offset=".45" stop-color="#2f7418"/><stop offset="1" stop-color="#235a12"/></linearGradient></defs><rect width="1408" height="512" fill="url(#l)"/>${speck(1408, 512, 120, '#b8dd4c', '#86b52c', 0.28)}${rep(12, i => { const x = i * 128, e = (j: number, s: number) => s * (31 + 9 * Math.sin(j * 1.15 + i * 1.7 + s) + 4 * Math.sin(j * 2.6 + i)), pts = (s: number) => Array.from({ length: 33 }, (_, j) => `${(x + e(j, s)).toFixed(1)} ${j * 16}`), sm = (q: string[]) => q.map((v, j) => (j % 2 && j < 32 ? `Q${v} ${q[j + 1]}` : '')).join(' '), L = pts(-1), R2 = pts(1).reverse(); return `<path d="M${L[0]} ${sm(L)} L${R2[0]} ${sm(R2)}Z" fill="url(#d)" stroke="#266212" stroke-width="4" stroke-linejoin="round"/><path d="M${x} 0 V512" stroke="#24600f" stroke-width="9" opacity=".45"/>`; })}`),
+  flesh: svg(512, 256, `<defs><radialGradient id="f" cx=".5" cy="0" r="1" gradientTransform="translate(0 0) scale(1 1)"><stop offset="0" stop-color="#f53420"/><stop offset="1" stop-color="#e3200f"/></radialGradient></defs><rect width="512" height="256" fill="#f3dc96"/><ellipse cx="256" cy="0" rx="222" ry="222" fill="#f79a6a"/><ellipse cx="256" cy="0" rx="214" ry="214" fill="url(#f)"/><g clip-path="circle(208px at 256px 0)">${speck(512, 256, 60, '#ff5038', '#d41c0c', 0.25)}</g>`),
   iron: svg(128, 128, `<rect width="128" height="128" fill="#4a3f39"/>${speck(128, 128, 40, '#5c5049', '#3a312c')}`),
-  glass: svg(256, 128, `<rect width="256" height="128" fill="#ffc21c"/>${rep(6, i => `<ellipse cx="${21.3 + i * 42.67}" cy="66" rx="14" ry="42" fill="#fff3a6"/><ellipse cx="${21.3 + i * 42.67}" cy="66" rx="18" ry="54" fill="#ffe25e" opacity=".55"/>`)}`),
-  jug: svg(1024, 384, `<rect width="1024" height="384" fill="#f2dfb8"/>${speck(1024, 384, 60, '#f8eacb', '#e8d0a2')}
-    ${[512, 230].map((x, k) => { const r = k ? 74 : 92; return `${sprig(x, 178 - r * 0.8, 62, [-58, -30, 0, 30, 58])}${sprig(x, 356, 108, [-82, -58, 82, 58])}${sprig(x, 356, 70, [-30, 30])}${bloom(x, 178, r)}${[-1, 1].map(d => rep(4, i => petal(x + d * (r + 18 + (i % 2) * 14), 120 + i * 34, 25, 9, d * (50 + i * 22), i % 2 ? '#dd6a28' : '#4d8a34'))).join('')}`; }).join('')}
-    ${[0, 1024].map(x => `${sprig(x, 336, 150, [-78, -56, -34, 34, 56, 78])}<path d="M${x} 336 V200" stroke="#3f7d2c" stroke-width="8"/>${[-32, 32, 0].map(a => petal(x, 224, 128, 26, a, a ? '#c92f17' : '#d9401f') + petal(x, 224, 112, 13, a, '#f0683f')).join('')}<circle cx="${x}" cy="222" r="11" fill="#ffd34a"/>`).join('')}${sprig(768, 330, 90, [-60, -30, 0, 30, 60])}`),
+  glass: svg(256, 128, `<rect width="256" height="128" fill="#f5a800"/>${rep(6, i => `<ellipse cx="${21.3 + i * 42.67}" cy="66" rx="14" ry="42" fill="#fff3a6"/><ellipse cx="${21.3 + i * 42.67}" cy="66" rx="18" ry="54" fill="#ffe25e" opacity=".55"/>`)}`),
+  jug: svg(1536, 576, `<defs><linearGradient id="g" x2="0" y2="1"><stop offset="0" stop-color="#e6c792"/><stop offset=".25" stop-color="#f1dcb2"/><stop offset=".7" stop-color="#eed5a6"/><stop offset="1" stop-color="#d9b277"/></linearGradient></defs><rect width="1536" height="576" fill="url(#g)"/>${speck(1536, 576, 90, '#f7e6c2', '#dfc08a', 0.25)}
+    ${[768, 330, 1206].map((x, k) => { const R = k ? 112 : 142, y = 268; return `${sprig(x, y - R * 0.72, k ? 74 : 92, [-62, -31, 0, 31, 62])}${sprig(x, 522, k ? 160 : 200, [-86, -64, -42, 42, 64, 86])}<path d="M${x} 522 V${y + R * 0.6}" stroke="#3f7d2c" stroke-width="9"/>${bloom(x, y, R)}${rep(8, i => `<circle cx="${x + R * 0.27 * Math.sin((i * Math.PI) / 4)}" cy="${y + R * 0.27 * Math.cos((i * Math.PI) / 4)}" r="${R * 0.035}" fill="#fff0b0"/>`)}${[-1, 1].map(d => rep(5, i => petal(x + d * (R + 24 + (i % 2) * 24), y - 92 + i * 46, 40, 14, d * (40 + i * 24), ['#e0702a', '#4d8a34', '#cf3a1c'][i % 3]))).join('')}`; }).join('')}
+    ${[0, 1536].map(x => `${sprig(x, 520, 236, [-80, -60, -40, -20, 20, 40, 60, 80])}<path d="M${x} 520 V300" stroke="#3f7d2c" stroke-width="13"/>${[-34, 34, 0].map(a => petal(x, 336, 196, 42, a, a ? '#c92f17' : '#d9401f') + petal(x, 336, 172, 22, a, '#f0683f')).join('')}<circle cx="${x}" cy="332" r="17" fill="#ffd34a"/>`).join('')}`),
   thatch: svg(512, 256, `<rect width="512" height="256" fill="#dba32a"/>${rep(3, k => rep(64, i => { const x = i * 8 + (k % 2) * 4, y = k * 86; return `<path d="M${x} ${y} q${(i % 5) - 2} 44 ${(i % 3) * 2 - 2} ${84 + (i % 4) * 4}" stroke="${['#b87c17', '#efbf49', '#c98f1f', '#f6cf63'][(i * 7 + k) % 4]}" stroke-width="4.500" fill="none"/>`; }) + `<path d="M0 ${k * 86 + 2} H512" stroke="#96620f" stroke-width="7" opacity=".55"/>`)}`),
   // Смуги: чоло 0–512, причілок 512–768, задня стіна 768–1280.
   wall: svg(1280, 256, `<rect width="1280" height="256" fill="#fbf1dc"/>${speck(1280, 256, 70, '#ffffff', '#efdfc0', 0.45)}
@@ -85,7 +85,7 @@ const TEX: Record<string, string> = {
 
 /* ---------- Моделі ---------- */
 /** Точена основа; матеріал base гра фарбує в колір гравця. */
-const base = (r = 0.36): Part[] => [{ g: turned([[0, 0], [r, 0], [r, 0.035], [r * 0.93, 0.07], [r * 0.8, 0.085], [0, 0.085]], 48), m: 'base' }, { g: at(new THREE.TorusGeometry(r * 0.86, 0.012, seg(8, 4), seg(48, 16)), 0, 0.083, 0, Math.PI / 2), m: 'trim' }];
+const base = (r = 0.36): Part[] => [{ g: turned([[r * 0.96, 0], [r, 0.008], [r, 0.035], [r * 0.985, 0.05], [r * 0.93, 0.07], [r * 0.87, 0.083], ...Array.from({ length: seg(16, 9) }, (_, i, a = seg(16, 9) - 1) => [r * 0.8 * (1 - i / a), 0.085] as [number, number])], 56), m: 'base' }, { g: at(new THREE.TorusGeometry(r * 0.86, 0.012, seg(8, 4), seg(48, 16)), 0, 0.083, 0, Math.PI / 2), m: 'trim' }];
 const COMMON: Record<string, Mat> = { base: { color: '#ffffff', rough: 0.45, tex: 'wood' }, trim: { color: '#ffffff', metal: 0.85, rough: 0.3, tex: 'gold' } };
 
 /** Контури SVG-шляху (M L H V A Z і відносні) точками; вісь Y перевернуто. */
@@ -154,76 +154,108 @@ function painted(pts: [number, number][], n = 48): THREE.BufferGeometry {
   for (let i = 0; i < P.count; i++) uv.setY(i, (P.getY(i) - lo) / (hi - lo));
   return g.rotateY(Math.PI);
 }
+const LIFT = 0.085, stand: F = (x, y, z) => Math.max(Math.hypot(x, z) - 0.35, y - LIFT);
+/** Складає фігурку: ліплені форми стоять на y = 0 і піднімаються на підставку. */
+function figure(mats: Record<string, Mat>, clay: Record<string, Clay[]>, extra: Part[] = [], also: F[] = []): Model {
+  const up = (f: F): F => (x, y, z) => f(x, y - LIFT, z), all = Object.values(clay).flat();
+  return { mats: { ...COMMON, ...mats }, scene: union(stand, ...all.map(c => up(c.f)), ...also.map(up)), parts: [...base(), ...Object.entries(clay).flatMap(([m, cs]) => cs.map(c => ({ g: at(mesh(c, Q), 0, LIFT, 0), m }))), ...extra.map(e => ({ ...e, g: at(e.g, 0, LIFT, 0) }))] };
+}
+/** Точка поверхні просто перед (x, y). */
+const facing = (f: F, x: number, y: number, z0 = 0.5): number => { let z = z0; for (let i = 0; i < 60; i++) { const d = f(x, y, z); if (d < 0.0005) break; z -= d * 0.8; } return z; };
+const tint = (r: number, g = r, b = r): P3 => [r, g, b];
 const MODELS: Record<string, () => Model> = {
   tryzub: () => {
-    const bar = (d: string, mirror: boolean, depth: number) => { const [o, ...h] = outline(d).map(q => (mirror ? q.map(v => V(-v.x, v.y)).reverse() : q)), sh = new THREE.Shape(o); sh.holes.push(...h.map(q => new THREE.Path(q))); return at(extrude(sh, depth, 1.6), 0, 0.07 + 212.5 * 0.0045, 0, 0, 0, 0, 0.0045); };
-    return { mats: { ...COMMON, gold: { color: '#ffffff', metal: 0.6, rough: 0.34, tex: 'gold' } }, parts: [...base(), ...[bar(EMBLEM[0], false, 27), bar(EMBLEM[1], false, 26), bar(EMBLEM[1], true, 26.4), bar(EMBLEM[2], false, 25.5), bar(EMBLEM[2], true, 25.5)].map(g => ({ g, m: 'gold' }))] };
+    const bar = (d: string, mirror: boolean, depth: number) => { const [o, ...h] = outline(d).map(q => (mirror ? q.map(v => V(-v.x, v.y)).reverse() : q)), sh = new THREE.Shape(o); sh.holes.push(...h.map(q => new THREE.Path(q))); const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: 2.1, bevelOffset: -0.9, bevelThickness: 3.4, bevelSegments: seg(6, 2), curveSegments: 6 }); g.translate(0, 0, -depth / 2); const P = g.attributes.position, tone: number[] = []; for (let i = 0; i < P.count; i++) { const t = clamp((P.getY(i) + 212) / 200), rim = smooth(depth / 2 - 1, depth / 2 + 3.4, Math.abs(P.getZ(i))); tone.push(mix(0.92, 1.08, t) * mix(0.88, 1.04, rim), mix(0.9, 1.1, t) * mix(0.84, 1.05, rim), mix(0.8, 1.1, t) * mix(0.76, 1.04, rim)); } g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3)); return at(g, 0, 0.07 + 212.5 * 0.0045, 0, 0, 0, 0, 0.0045); };
+    return { mats: { ...COMMON, gold: { color: '#ffffff', metal: 0.55, rough: 0.32, tex: 'gold' } }, scene: stand, parts: [...base(), ...[bar(EMBLEM[0], false, 27), bar(EMBLEM[1], false, 26), bar(EMBLEM[1], true, 26.4), bar(EMBLEM[2], false, 25.5), bar(EMBLEM[2], true, 25.5)].map(g => ({ g, m: 'gold' }))] };
   },
   kalyna: () => {
-    const p: Part[] = [], g = ball(0.112, 18);
-    for (const [y, rx, rz, n, o] of [[0.19, 0.1, 0.09, 4, 0.8], [0.32, 0.25, 0.17, 9, 0], [0.46, 0.29, 0.18, 10, 0.3], [0.59, 0.2, 0.12, 7, 0.1], [0.44, 0, 0, 1, 0]]) for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + o; p.push({ g: at(g, rx * Math.cos(a), y + 0.022 * Math.sin(i * 2.7 + y * 9), rz * Math.sin(a), 0, 0, 0, 0.94 + 0.1 * Math.sin(i * 4.1 + y * 20)), m: 'berry' }); }
-    const lf = new THREE.Shape(([[0, 0], [0.07, 0.03], [0.16, 0.04], [0.15, 0.09], [0.22, 0.13], [0.17, 0.17], [0.2, 0.24], [0.13, 0.25], [0.13, 0.32], [0.07, 0.33], [0, 0.46]] as [number, number][]).flatMap((q, i, all) => (i === 0 ? [V(...q)] : [V((q[0] + all[i - 1][0]) / 2 + 0.008, (q[1] + all[i - 1][1]) / 2), V(...q)])).concat(([[-0.07, 0.33], [-0.13, 0.32], [-0.13, 0.25], [-0.2, 0.24], [-0.17, 0.17], [-0.22, 0.13], [-0.15, 0.09], [-0.16, 0.04], [-0.07, 0.03]] as [number, number][]).map(q => V(...q))));
-    const leaf = extrude(lf, 0.016, 0.01), P = leaf.attributes.position, uv = leaf.attributes.uv;
-    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i); uv.setXY(i, x / 0.46 + 0.5, y / 0.48); P.setZ(i, P.getZ(i) + 0.2 * Math.abs(x) - 0.5 * y * y); }
-    leaf.computeVertexNormals();
-    for (const s of [1, -1]) p.push({ g: at(at(at(leaf, 0, 0, 0, 0, 0, 0, 1.12), 0, 0, 0, 0.45, 0, 0), 0.03 * s, 0.74, 0.03, 0, 0.45 * s, -1.05 * s), m: 'leaf' });
-    p.push({ g: taper([[0, 0.66, 0], [0.005, 0.82, 0], [0.03, 1.0, 0.01]], [0.03, 0.03, 0.042]), m: 'wood' });
-    for (const [x, z] of [[0.15, 0.06], [-0.15, 0.05], [0.03, 0.12], [-0.02, -0.12]]) p.push({ g: taper([[0, 0.8, 0], [x * 0.45, 0.73, z * 0.5], [x, 0.6, z]], [0.026, 0.018, 0.014], 10), m: 'wood' });
-    return { mats: { ...COMMON, berry: { color: '#d3130f', rough: 0.16 }, leaf: { color: '#ffffff', rough: 0.55, tex: 'leaf', twoSided: true }, wood: { color: '#e0955a', rough: 0.7, tex: 'wood' } }, parts: [...base(), ...p] };
+    const k = 0.00205, X = (px: number) => (px - 300) * k, Y = (py: number) => (442 - py) * k;
+    // Ягоди в пікселях малюнка: x, y, радіус; четверте число — глибина.
+    const berries: [P3, number][] = ([[180, 287, 52, 0.05], [250, 250, 47, 0.12], [340, 262, 49, 0.13], [432, 278, 44, 0.05], [268, 312, 38, 0.18], [163, 357, 41, 0.03], [222, 352, 47, 0.14], [309, 366, 42, 0.17], [392, 335, 47, 0.13], [418, 364, 38, 0.02], [240, 400, 43, 0.06], [336, 402, 42, 0.07], [330, 318, 36, 0.17],
+      [185, 270, 49, -0.07], [280, 258, 47, -0.13], [374, 264, 47, -0.12], [235, 340, 44, -0.15], [326, 328, 44, -0.17], [168, 345, 40, -0.05], [398, 345, 44, -0.1], [215, 398, 38, -0.05], [292, 398, 46, -0.09], [372, 392, 40, -0.03], [300, 250, 40, 0], [280, 330, 60, 0], [350, 330, 60, 0]] as const).map(([x, y, q, z]) => [[X(x), Y(y), z], q * k]);
+    // Лівий листок обведено за малюнком; правий — його відбиток.
+    const O = [300, 150], half = [[300, 150], [276, 138], [258, 106], [226, 82], [187, 68], [194, 88], [150, 84], [93, 100], [112, 128], [108, 142], [64, 180], [82, 190], [60, 215], [36, 278], [92, 244], [156, 220], [166, 230], [176, 210], [236, 200], [274, 168]].map(([x, y]) => [(x - O[0]) * k, (O[1] - y) * k] as [number, number]), rough0 = poly(half), edge = poly(half.flatMap(([ax, ay], i): [number, number][] => { const [bx, by] = half[(i + 1) % half.length], nx = ay - by, ny = bx - ax, d = rough0((ax + bx) / 2 + nx * 0.01, (ay + by) / 2 + ny * 0.01) > 0 ? 1 : -1; return [0, 1, 2, 3, 4].map(j => { const t = j / 5, h = 0.22 * t * (1 - t) * d; return [mix(ax, bx, t) + nx * h, mix(ay, by, t) + ny * h]; }); }));
+    const dir = Math.hypot(264, 128), ux = -264 / dir, uy = -128 / dir; // вісь листка: від черешка до кінчика
+    const leaf: F = (x, y, z) => { const a = -Math.abs(x) + 0.035, t = a * ux + y * uy, n = a * -uy + y * ux, bend = 0.075 + 0.16 * Math.sin(t * 5.2) + n * 0.8 - 1.5 * n * n - 0.008 * Math.exp(-((n / 0.03) ** 2)); return plate(edge(a, y) - 0.005, (z - bend) * 0.8, 0.014, 0.013) * 0.75; };
+    const lf: F = (x, y, z) => leaf(x, y - Y(150), z);
+    const twig = melt(0.03, sweep([[0.03, 0.86, 0], [0.018, 0.74, 0], [0.012, 0.62, 0]], [0.043, 0.034, 0.03]), ...([[-0.1, 0.46, 0.09], [0.06, 0.47, 0.1], [0.14, 0.45, -0.02], [-0.03, 0.46, -0.1], [-0.15, 0.44, -0.02]] as P3[]).map(b => sweep([[0.012, 0.64, 0], [b[0] * 0.45, 0.57, b[2] * 0.5], b], [0.026, 0.017, 0.013], 8)));
+    const cut = cross(twig, (_x, y) => y - 0.862, 0.012);
+    return figure({ berry: { color: '#d8120c', rough: 0.17 }, leaf: { color: '#ffffff', rough: 0.42, tex: 'viburnum' }, wood: { color: '#bf7426', rough: 0.6 } }, {
+      leaf: [{ f: lf, lo: [-0.62, 0.26, -0.42], hi: [0.62, 0.9, 0.42], cell: 0.0065, soft: 0.006, tris: 6500, uv: (x, y) => [clamp(((-Math.abs(x) + 0.035) / k + 280) / 300, 0.01, 0.99), clamp(1 - (90 - (y - Y(150)) / k) / 230, 0.01, 0.99)] }],
+      wood: [{ f: cut, lo: [-0.22, 0.36, -0.18], hi: [0.22, 0.9, 0.18], tris: 1500, paint: (x, y, z, n) => { const g = 1 + 0.14 * Math.sin(x * 160 + Math.sin(y * 24) * 2 + z * 90); return n[1] > 0.8 && y > 0.8 ? tint(1.7, 1.75, 1.6) : tint(g, g, g); } }],
+    }, berries.map(([c, q]) => ({ g: at(ball(q, 22), ...c), m: 'berry' })), berries.map(([c, q]) => orb(c, q)));
   },
   pysanka: () => {
     const pts: [number, number][] = []; const n = seg(40, 16);
     for (let i = 0; i <= n; i++) { const t = (i / n) * Math.PI, y = -Math.cos(t); pts.push([Math.max(0, 0.35 * Math.sin(t) * (1 - 0.12 * y)), 0.56 + 0.44 * y]); }
-    return { mats: { ...COMMON, egg: { color: '#ffffff', rough: 0.24, tex: 'egg' } }, parts: [...base(), { g: new THREE.LatheGeometry(pts.map(p => V(...p)), seg(60, 22)), m: 'egg' }, { g: turned([[0.17, 0.08], [0.2, 0.1], [0.215, 0.17], [0.235, 0.215], [0.215, 0.22], [0.12, 0.13]], 36), m: 'trim' }] };
+    return { mats: { ...COMMON, egg: { color: '#ffffff', rough: 0.28, tex: 'egg' } }, scene: union(stand, ell([0, 0.56, 0], [0.35, 0.44, 0.35])), parts: [...base(), { g: new THREE.LatheGeometry(pts.map(p => V(...p)), seg(60, 22)), m: 'egg' }, { g: turned([[0.17, 0.08], [0.2, 0.1], [0.215, 0.17], [0.235, 0.215], [0.215, 0.22], [0.12, 0.13]], 36), m: 'trim' }] };
   },
   kozak: () => {
-    const p: Part[] = [];
-    for (const s of [1, -1]) {
-      p.push({ g: at(ball(0.158, 26), 0.108 * s, 0.315, 0, 0, 0, 0, [1, 1, 1.08]), m: 'pants' });
-      p.push({ g: at(ball(0.07, 16), 0.115 * s, 0.125, 0.04, 0, 0.3 * s, 0, [1.08, 0.72, 1.6]), m: 'boot' }, { g: at(ball(0.07, 14), 0.112 * s, 0.15, -0.005), m: 'boot' });
-      p.push({ g: taper([[0.12 * s, 0.655, 0], [0.235 * s, 0.6, 0.01], [0.275 * s, 0.515, 0.04], [0.195 * s, 0.465, 0.12]], [0.075, 0.08, 0.075, 0.05]), m: 'plain' });
-      p.push({ g: at(new THREE.TorusGeometry(0.05, 0.011, seg(8, 4), seg(18, 8)), 0.205 * s, 0.472, 0.112, 0.4, -1.1 * s, 0), m: 'pants' }, { g: at(ball(0.052, 14), 0.168 * s, 0.458, 0.146, 0, 0, 0, [1, 0.92, 1]), m: 'skin' });
-      p.push({ g: taper([[0, 0.775, 0.182], [0.05 * s, 0.772, 0.194], [0.1 * s, 0.735, 0.178], [0.14 * s, 0.73, 0.15], [0.158 * s, 0.772, 0.135]], [0.018, 0.04, 0.036, 0.022, 0.006]), m: 'hair' });
-      p.push({ g: taper([[0.045 * s, 0.858, 0.176], [0.075 * s, 0.877, 0.171], [0.108 * s, 0.856, 0.158]], [0.005, 0.009, 0.005], 12), m: 'hair' }, { g: taper([[0.035 * s, 0.898, 0.166], [0.075 * s, 0.922, 0.152], [0.115 * s, 0.9, 0.143]], [0.006, 0.013, 0.005], 12), m: 'hair' });
-      p.push({ g: at(ball(0.032, 10), 0.196 * s, 0.82, 0.01), m: 'skin' });
-    }
-    p.push({ g: at(painted([[0.17, 0], [0.19, 0.05], [0.185, 0.13], [0.14, 0.215], [0.07, 0.255]], 32), 0, 0.445, 0, 0, 0, 0, [1, 1, 0.86]), m: 'shirt' });
-    p.push({ g: at(ball(0.16, 20), 0, 0.37, 0, 0, 0, 0, [1.1, 0.6, 1]), m: 'pants' });
-    p.push({ g: at(turned([[0.17, 0], [0.2, 0.008], [0.205, 0.035], [0.2, 0.062], [0.17, 0.07]], 32), 0, 0.43, 0, 0, 0, 0, [1, 1, 0.9]), m: 'sash' }, { g: at(new RoundedBoxGeometry(0.075, 0.18, 0.035, seg(3, 1), 0.014), 0.1, 0.365, 0.185, -0.12, 0.25, 0.12), m: 'sash' }, { g: at(new RoundedBoxGeometry(0.06, 0.13, 0.03, seg(3, 1), 0.012), 0.06, 0.385, 0.198, -0.12, 0.1, -0.12), m: 'sash' }, { g: at(ball(0.036, 12), 0.085, 0.465, 0.182, 0, 0, 0, [1.1, 1, 0.8]), m: 'sash' });
-    p.push({ g: at(ball(0.2, 32), 0, 0.825, 0, 0, 0, 0, [1, 0.8, 0.92]), m: 'skin' }, { g: at(ball(0.034, 14), 0, 0.822, 0.19, 0, 0, 0, [1.15, 0.9, 0.9]), m: 'skin' });
-    p.push({ g: taper([[-0.075, 0.955, 0.075], [-0.02, 1.0, 0.06], [0.07, 0.99, 0.045], [0.145, 0.925, 0.03], [0.185, 0.82, 0.02]], [0.02, 0.06, 0.066, 0.046, 0.006], 26), m: 'hair' });
-    return { mats: { ...COMMON, pants: { color: '#ffffff', rough: 0.65, tex: 'pants' }, shirt: { color: '#ffffff', rough: 0.75, tex: 'shirt' }, plain: { color: '#fbf3e2', rough: 0.75 }, skin: { color: '#f6bd86', rough: 0.55 }, hair: { color: '#2c1a11', rough: 0.45 }, boot: { color: '#4a2814', rough: 0.35 }, sash: { color: '#2b7a2c', rough: 0.6 } }, parts: [...base(), ...p] };
+    const head = melt(0.05, ell([0, 0.72, 0], [0.172, 0.122, 0.148]), ell([0, 0.685, 0.004], [0.18, 0.1, 0.152]), ell([0, 0.625, 0.085], [0.07, 0.035, 0.05])), on = (x: number, y: number, o = 0): P3 => [x, y, facing(head, x, y) + o];
+    const face = melt(0.02, head, ell(on(0, 0.728, 0.006), [0.032, 0.025, 0.026]));
+    const torso = melt(0.05, ell([0, 0.475, 0], [0.152, 0.13, 0.128]), ell([0, 0.415, 0], [0.15, 0.09, 0.132]), ell([0, 0.55, 0], [0.12, 0.045, 0.1]));
+    const arm = sweep([[0.1, 0.53, 0], [0.2, 0.505, 0], [0.272, 0.44, 0.015], [0.235, 0.385, 0.075], [0.2, 0.372, 0.1]], [0.058, 0.066, 0.068, 0.06, 0.05], 20);
+    const shirt = melt(0.035, torso, mirror(arm));
+    const hand = mirror(melt(0.018, ell([0.163, 0.355, 0.128], [0.05, 0.047, 0.045]), ...[0, 1, 2, 3].map(i => orb([0.128 + i * 0.006, 0.378 - i * 0.017, 0.158 - i * 0.004], 0.018)), sweep([[0.18, 0.39, 0.15], [0.15, 0.398, 0.16]], [0.02, 0.015], 4)));
+    const pleat = (x: number, z: number) => (0.5 - 0.5 * Math.cos(Math.atan2(Math.abs(x) - 0.1, z) * 9)) ** 2.5, puff = ell([0.108, 0.196, 0], [0.137, 0.136, 0.165]), lobe: F = (x, y, z) => puff(x, y, z) + 0.011 * smooth(0.04, 0.13, Math.hypot(x - 0.108, z / 1.2)) * pleat(x, z);
+    const pants = melt(0.03, mirror(lobe), ell([0, 0.27, 0], [0.16, 0.06, 0.14]));
+    const boot = mirror(melt(0.03, ell([0.146, 0.056, 0.07], [0.068, 0.056, 0.094]), ell([0.13, 0.062, -0.034], [0.06, 0.062, 0.062]), sweep([[0.125, 0.1, -0.012], [0.126, 0.06, -0.016]], [0.055, 0.055], 3))), sole = cross(boot, (_x, y) => 0.004 - y, 0.01), heel: F = (x, y, z) => { const d = Math.abs(z + 0.002) - 0.006; return Math.max(d, y - 0.016); };
+    const belt: F = (x, y, z) => Math.hypot(Math.max(Math.abs(y - 0.346) - 0.018, 0), Math.hypot(x, z / 0.88) - 0.148) - 0.017 + 0.003 * Math.cos((y - 0.346) * 190);
+    const tail = turn((x, y, z) => plate(poly([[0.075, 0.375], [0.128, 0.375], [0.172, 0.185], [0.098, 0.172]])(x, y) - 0.006, z - 0.166 - 0.004 * Math.cos(x * 170) + (0.3 - y) * 0.05, 0.02, 0.014), [0.1, 0.36, 0.15], 0.02, 0.32, 0.02), knot = ell([0.1, 0.352, 0.136], [0.045, 0.034, 0.034]);
+    const mx: [number, number, number][] = [[0.004, 0.709, 0.016], [0.036, 0.718, 0.028], [0.074, 0.697, 0.031], [0.11, 0.655, 0.026], [0.141, 0.65, 0.016], [0.153, 0.68, 0.005]];
+    const lip = mirror(sweep(mx.map(([x, y, q]) => (x < 0.12 ? on(x, y, q * 0.35) : [x, y, x < 0.15 ? 0.13 : 0.122])), mx.map(q => q[2]), 26));
+    const lock = sweep([[-0.078, 0.842, 0.03], [-0.025, 0.885, 0.026], [0.045, 0.876, -0.004], [0.11, 0.82, -0.034], [0.15, 0.735, -0.06], [0.163, 0.655, -0.075]], [0.024, 0.05, 0.062, 0.056, 0.036, 0.007], 28), hair: F = (x, y, z) => lock(x, y, z) + 0.0016 * Math.sin((z + x * 0.5 - y * 0.35) * 150);
+    const line = (pts: [number, number][], q: number[], o = 0.001) => mirror(sweep(pts.map(([x, y]) => on(x, y, o)), q, 10));
+    const eyes = union(line([[0.036, 0.746], [0.06, 0.764], [0.086, 0.76], [0.102, 0.745]], [0.003, 0.0075, 0.0075, 0.003]), line([[0.032, 0.796], [0.056, 0.817], [0.086, 0.813], [0.112, 0.793]], [0.003, 0.009, 0.0075, 0.0025]));
+    const cuff = [0, 1].flatMap(i => [1, -1].map(s => ({ g: at(new THREE.TorusGeometry(0.054 - i * 0.002, 0.0062, seg(8, 5), seg(24, 10)), 0, 0, 0).applyMatrix4(new THREE.Matrix4().lookAt(new THREE.Vector3(0.235 * s, 0.385, 0.075), new THREE.Vector3(0.163 * s, 0.355, 0.128), new THREE.Vector3(0, 1, 0)).setPosition((0.199 - i * 0.011) * s, 0.371 - i * 0.004, 0.101 + i * 0.008)), m: 'thread' })));
+    const B = { lo: [-0.36, 0.28, -0.17] as P3, hi: [0.36, 0.62, 0.2] as P3 };
+    return figure({ pants: { color: '#cf1a0d', rough: 0.5 }, shirt: { color: '#ffffff', rough: 0.62, tex: 'shirt' }, skin: { color: '#f2a55e', rough: 0.5 }, hair: { color: '#38200f', rough: 0.38 }, boot: { color: '#5a3015', rough: 0.34 }, sash: { color: '#2f7f1f', rough: 0.5 }, thread: { color: '#c92a14', rough: 0.55 } }, {
+      shirt: [{ f: shirt, soft: 0.006, ...B, cell: 0.009, tris: 5200, uv: (x, y, z, n) => (n[2] > 0.15 && z > 0 && Math.abs(x) < 0.066 ? [clamp((x + 0.066) / 0.132, 0.01, 0.99), clamp((y - 0.392) / 0.176, 0.01, 0.99)] : [0.01, 0.01]) }],
+      skin: [{ f: face, lo: [-0.21, 0.55, -0.18], hi: [0.21, 0.87, 0.22], tris: 3600, paint: (x, y, z) => { const c = z > 0.05 ? Math.exp(-(((Math.abs(x) - 0.105) / 0.035) ** 2) - ((y - 0.705) / 0.03) ** 2) : 0, m = z > 0.08 ? smooth(0.006, 0, Math.abs(y - (0.634 + 9 * x * x))) * smooth(0.04, 0.02, Math.abs(x)) : 0; return [1.02, (1 - 0.2 * c) * (1 - 0.35 * m), (1 - 0.3 * c) * (1 - 0.4 * m)]; } }, { f: hand, lo: [-0.24, 0.28, 0.05], hi: [0.24, 0.43, 0.2], cell: 0.007, tris: 2200 }],
+      pants: [{ f: pants, lo: [-0.28, 0.05, -0.2], hi: [0.28, 0.35, 0.2], tris: 4200, paint: (x, _y, z) => { const c = pleat(x, z); return tint(mix(1.1, 0.72, c), mix(1.25, 0.5, c), mix(1.1, 0.55, c)); } }],
+      boot: [{ f: carve(sole, heel, 0.006), lo: [-0.25, -0.02, -0.13], hi: [0.25, 0.18, 0.2], tris: 2200, paint: (_x, y) => tint(mix(0.55, 1.1, smooth(0.012, 0.03, y))) }],
+      sash: [{ f: melt(0.012, belt, tail, knot), lo: [-0.2, 0.14, -0.18], hi: [0.22, 0.42, 0.24], cell: 0.007, tris: 2800 }],
+      hair: [{ f: hair, soft: 0.006, lo: [-0.13, 0.62, -0.14], hi: [0.22, 0.97, 0.13], tris: 2200 }, { f: lip, soft: 0.005, lo: [-0.2, 0.58, 0.04], hi: [0.2, 0.77, 0.24], cell: 0.007, tris: 1700 }, { f: eyes, lo: [-0.13, 0.72, 0.04], hi: [0.13, 0.84, 0.18], cell: 0.0045, tris: 800 }],
+    }, cuff);
   },
   litak: () => {
-    const plane: Part[] = [], R: [number, number][] = [[0, -0.52], [0.045, -0.5], [0.1, -0.36], [0.165, -0.12], [0.19, 0.1], [0.175, 0.28], [0.11, 0.41], [0.05, 0.45]], rad = (z: number) => { for (let i = 1; i < R.length; i++) if (z <= R[i][1]) return THREE.MathUtils.lerp(R[i - 1][0], R[i][0], (z - R[i - 1][1]) / (R[i][1] - R[i - 1][1])); return 0.05; };
-    plane.push({ g: at(lathe(R, 36), 0, 0, 0, Math.PI / 2), m: 'body' }, { g: at(ball(0.082, 20), 0, -0.02, 0.435), m: 'blue' });
-    const flat = (w: number, d: number, sweep: number, tip: number, h: number) => { // крило: товста заокруглена плита
-      const sh = new THREE.Shape(); sh.moveTo(0, d / 2); sh.lineTo(w - 0.05, tip / 2 - sweep); sh.quadraticCurveTo(w, tip / 2 - sweep, w, -sweep); sh.quadraticCurveTo(w, -tip / 2 - sweep, w - 0.05, -tip / 2 - sweep); sh.lineTo(0, -d / 2);
-      const g = extrude(sh, h, 0.014), P = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < P.count; i++) { const x = P.getX(i), c = -sweep * (x / w), half = THREE.MathUtils.lerp(d, tip, x / w) / 2; uv.setXY(i, 0.5, THREE.MathUtils.clamp((P.getY(i) - c) / half / 2 + 0.5, 0.01, 0.99)); } return g;
-    };
-    const wing = flat(0.5, 0.25, 0.12, 0.17, 0.032), tail = flat(0.22, 0.15, 0.07, 0.1, 0.022);
-    for (const s of [1, -1]) {
-      const turn = s > 0 ? 0 : Math.PI; // ліве крило — правий відбиток, перевернутий навколо поздовжньої осі
-      plane.push({ g: at(at(wing, 0, 0, 0, Math.PI / 2, 0, 0), 0.1 * s, -0.055, 0.06, 0, 0, turn + 0.05 * s), m: 'wing' }, { g: at(at(tail, 0, 0, 0, Math.PI / 2, 0, 0), 0.04 * s, 0.035, -0.4, 0, 0, turn), m: 'blue' });
-      plane.push({ g: at(turned([[0.028, -0.1], [0.055, -0.09], [0.072, 0], [0.07, 0.07], [0.058, 0.085], [0.046, 0.07], [0.044, 0.02]], 22), 0.27 * s, -0.15, 0.06, Math.PI / 2), m: 'gold' }, { g: at(new THREE.CircleGeometry(0.046, seg(18, 8)), 0.27 * s, -0.15, 0.105), m: 'dark' });
-      for (let i = 0; i < 4; i++) { const z = 0.15 - i * 0.105; plane.push({ g: at(ball(0.03, 12), (rad(z) - 0.004) * Math.cos(0.32) * s, rad(z) * Math.sin(0.32), z, 0, 0, 0.32 * s, [0.35, 1.1, 1]), m: 'pane' }); }
-      for (const a of [0.34, 1.0]) { const z = 0.345, r = rad(z); const nrm = new THREE.Vector3(Math.sin(a) * s, Math.cos(a), 0.75).normalize(), m = new THREE.Matrix4().lookAt(nrm, new THREE.Vector3(), new THREE.Vector3(0, 0, -1)).setPosition(r * Math.sin(a) * s, r * Math.cos(a), z); plane.push({ g: new RoundedBoxGeometry(0.088, 0.085, 0.024, seg(3, 1), 0.01).applyMatrix4(m), m: 'pane' }); }
-    }
-    const fin = new THREE.Shape(); fin.moveTo(0.16, 0); fin.quadraticCurveTo(0.06, 0.03, -0.04, 0.24); fin.quadraticCurveTo(-0.06, 0.28, -0.1, 0.28); fin.lineTo(-0.15, 0.28); fin.quadraticCurveTo(-0.18, 0.28, -0.17, 0.24); fin.lineTo(-0.12, 0); fin.closePath();
-    plane.push({ g: at(extrude(fin, 0.03, 0.014), 0, 0.075, -0.33, 0, -Math.PI / 2, 0), m: 'gold' });
-    const pose = new THREE.Matrix4().makeTranslation(0, 0.63, 0).multiply(new THREE.Matrix4().makeRotationX(-0.16));
-    for (const x of plane) x.g = x.g.clone().applyMatrix4(pose);
-    return { mats: { ...COMMON, body: { color: '#fbf6ea', rough: 0.28 }, wing: { color: '#ffffff', rough: 0.3, tex: 'wing' }, blue: { color: '#1f62c4', rough: 0.28 }, gold: { color: '#f7bd12', rough: 0.32 }, pane: { color: '#2f6fb4', rough: 0.12 }, dark: { color: '#3a2f20', rough: 0.6 } }, parts: [...base(), ...plane, { g: turned([[0.075, 0.08], [0.035, 0.13], [0.028, 0.4], [0.05, 0.5]], 18), m: 'trim' }] };
+    // Пікселі бокового вигляду: ніс ліворуч. z — уперед, y — вгору від осі.
+    const k = 0.00187, Z = (px: number) => (800 - px) * k, Y = (py: number) => (213 - py) * k, C = 0.5;
+    const prof = new THREE.SplineCurve([V(-0.49, 0), V(-0.475, 0.03), V(-0.42, 0.06), V(-0.27, 0.108), V(-0.11, 0.156), V(0.05, 0.188), V(0.18, 0.186), V(0.29, 0.155), V(0.375, 0.1), V(0.41, 0.045), V(0.418, 0)]).getPoints(160), hull: F = (x, y, z) => { let d = Infinity, inside = false; const a = Math.hypot(x, y - mix(0.035, -0.012, smooth(-0.45, 0.35, z))); for (let i = 1; i < prof.length; i++) { const p = prof[i - 1], e = prof[i], dx = e.x - p.x, dy = e.y - p.y, t = clamp(((z - p.x) * dx + (a - p.y) * dy) / (dx * dx + dy * dy)); d = Math.min(d, Math.hypot(z - p.x - dx * t, a - p.y - dy * t)); if (z >= p.x && z < e.x) inside = a < p.y + ((z - p.x) / dx) * dy; } return inside ? -d : d; }, nose = ell([0, Y(247), Z(588)], [0.074, 0.074, 0.05]);
+    const skin = grow(hull, 0.006), wingShape = poly([[0.1, Z(702)], [0.36, Z(760)], [0.4, Z(773)], [0.428, Z(793)], [0.434, Z(818)], [0.42, Z(840)], [0.385, Z(853)], [0.1, Z(866)]]), wing: F = (x, y, z) => plate(wingShape(x, z) - 0.03, y + 0.028 - (x - 0.1) * 0.05, 0.042 - x * 0.02, 0.031), tailShape = poly([[0.02, Z(912)], [0.155, Z(960)], [0.18, Z(972)], [0.192, Z(990)], [0.18, Z(1008)], [0.155, Z(1014)], [0.02, Z(1012)]]), tail: F = (x, y, z) => plate(tailShape(x, z) - 0.02, y - Y(196), 0.024, 0.022);
+    const finShape = poly([[Z(888), Y(150)], [Z(925), Y(112)], [Z(962), Y(58)], [Z(985), Y(42)], [Z(1024), Y(42)], [Z(1036), Y(58)], [Z(1010), Y(188)], [Z(940), Y(185)]]), fin: F = (x, y, z) => plate(finShape(z, y) - 0.012, x, 0.038 - 0.05 * (y - 0.05), 0.026), rudder = poly([[Z(988), Y(75)], [Z(1008), Y(70)], [Z(988), Y(172)], [Z(966), Y(172)]]), groove: F = (x, y, z) => Math.max(Math.abs(rudder(z, y)) - 0.0045, 0.02 - Math.abs(x));
+    const pod: F = (x, y, z) => { const a = Math.hypot(x - 0.24, y + 0.135), b = z - 0.055, rr = 0.074 - 0.018 * smooth(0.02, -0.11, b); return plate(a - rr, b, 0.092, 0.03); }, hole = sweep([[0.24, -0.135, 0.09], [0.24, -0.135, 0.2]], [0.045, 0.049], 3), pods = mirror(carve(pod, hole, 0.018));
+    const rect = (pts: [number, number][], q: number) => { const f = poly(pts); return (a: number, b: number) => f(a, b) - q; };
+    const glass = rect([[0.017, Y(196)], [0.017, Y(168)], [0.06, Y(170)], [0.092, Y(192)], [0.094, Y(198)]], 0.012), cock: F = (x, y, z) => cross(skin, (a, b) => glass(Math.abs(a), b), 0.006)(x, y, z) > 0.14 - z ? cross(skin, (a, b) => glass(Math.abs(a), b), 0.006)(x, y, z) : 0.14 - z;
+    const port: F = (x, y, z) => { let d = Infinity; for (const [px, w, h] of [[712, 13, 17], [762, 16, 16], [811, 16, 16], [858, 15, 15]]) { const a = (z - Z(px)) / (w * k), b = (y - Y(174)) / (h * k); d = Math.min(d, ((px === 712 ? Math.max(Math.abs(a), Math.abs(b)) * 0.55 + Math.hypot(a, b) * 0.5 : Math.hypot(a, b)) - 1) * 0.026); } return Math.max(skin(x, y, z), d, 0.05 - Math.abs(x)); };
+    const strut = melt(0.01, slab([0, -0.2, 0.2], [0.028, 0.04, 0.02], 0.01), (x, y, z) => plate(Math.hypot(y + 0.235, z - 0.2) - 0.042, x, 0.02, 0.012));
+    const pose = (f: F): F => turn((x, y, z) => f(x, y - C, z), [0, C, 0], -0.12, 0, 0), tilt = (y: number, z: number) => { const c = Math.cos(0.12), q = Math.sin(0.12), b = y - C; return [b * c - z * q, b * q + z * c]; };
+    const box3 = (lo: P3, hi: P3) => ({ lo: [lo[0], lo[1] + C, lo[2]] as P3, hi: [hi[0], hi[1] + C, hi[2]] as P3 }), all = box3([-0.52, -0.33, -0.55], [0.52, 0.42, 0.5]);
+    const plan = (x: number, y: number, z: number): [number, number] => [clamp(Math.abs(x) / 0.5, 0.002, 0.998), clamp((tilt(y, z)[1] + 0.55) / 0.8, 0.002, 0.998)];
+    return figure({ body: { color: '#f7ecd9', rough: 0.36 }, wing: { color: '#ffffff', rough: 0.3, tex: 'wing' }, blue: { color: '#1656bd', rough: 0.3 }, gold: { color: '#ffb200', rough: 0.34 }, dark: { color: '#2c2a26', rough: 0.55 } }, {
+      body: [{ f: pose(hull), ...all, cell: 0.012, tris: 3600, paint: (_x, y, z) => { const [h] = tilt(y, z); return tint(mix(0.86, 1.03, smooth(-0.19, 0.02, h)), mix(0.8, 1.03, smooth(-0.19, 0.02, h)), mix(0.72, 1.03, smooth(-0.19, 0.02, h))); } }],
+      wing: [{ f: pose(mirror(wing)), ...all, cell: 0.01, tris: 2600, uv: plan }, { f: pose(mirror(tail)), ...all, cell: 0.009, tris: 1500, uv: plan }],
+      blue: [{ f: pose(nose), ...box3([-0.1, -0.2, 0.25], [0.1, 0.1, 0.52]), tris: 700 }, { f: pose(cock), ...box3([-0.16, -0.05, 0.1], [0.16, 0.2, 0.46]), cell: 0.0045, tris: 1300, paint: (_x, y) => tint(mix(0.85, 1.9, smooth(0.54, 0.62, y)), mix(0.9, 1.7, smooth(0.54, 0.62, y)), 1.1) }, { f: pose(port), ...box3([-0.22, -0.02, -0.22], [0.22, 0.16, 0.26]), cell: 0.005, tris: 2000, paint: (_x, y) => tint(mix(0.8, 1.8, smooth(0.54, 0.62, y)), mix(0.9, 1.5, smooth(0.54, 0.62, y)), 1.1) }],
+      gold: [{ soft: 0.005, f: pose(carve(fin, groove, 0.012)), ...box3([-0.08, -0.02, -0.55], [0.08, 0.4, -0.08]), cell: 0.007, tris: 1700 }, { f: pose(pods), ...box3([-0.35, -0.26, -0.1], [0.35, -0.02, 0.22]), cell: 0.008, tris: 2400 }],
+      dark: [{ f: pose(strut), ...box3([-0.08, -0.32, 0.1], [0.08, -0.12, 0.3]), cell: 0.007, tris: 500 }],
+    }, [...[1, -1].map(q => ({ g: at(new THREE.CircleGeometry(0.047, seg(22, 10)), 0, 0, 0).applyMatrix4(new THREE.Matrix4().makeTranslation(0, C, 0).multiply(new THREE.Matrix4().makeRotationX(-0.12)).multiply(new THREE.Matrix4().makeTranslation(0.24 * q, -0.135, 0.108))), m: 'dark' })), { g: turned([[0.1, -0.005], [0.06, 0.02], [0.032, 0.07], [0.026, 0.22], [0.045, 0.34]], 22), m: 'trim' }]);
   },
   kavun: () => {
-    const r = 0.345, n = seg(48, 18), p: Part[] = [];
-    const whole = new THREE.SphereGeometry(r, n, seg(30, 12)), P = whole.attributes.position; // ледь помітні частки, як у гарбуза
-    for (let i = 0; i < P.count; i++) { const a = Math.atan2(P.getZ(i), P.getX(i)), k = 1 - 0.018 * (1 - Math.abs(Math.cos(a * 5))); P.setXYZ(i, P.getX(i) * k, P.getY(i) * 0.98, P.getZ(i) * k); }
-    p.push({ g: at(whole, 0, 0.42, -0.06), m: 'melon' }, { g: taper([[0, 0.74, -0.06], [0.005, 0.81, -0.06], [0.05, 0.865, -0.05], [0.115, 0.85, -0.04]], [0.045, 0.03, 0.03, 0.034]), m: 'stem' });
-    // Скибка: чверть кулі, сплюснута вглиб; зріз — пів круга з насінням.
-    const q = 0.29, slice = (g: THREE.BufferGeometry) => at(g, 0.05, 0.385, 0.335, -0.24, 0.12, 0.07), rind = at(new THREE.SphereGeometry(q, seg(30, 12), seg(16, 7), 0, Math.PI, Math.PI / 2, Math.PI / 2), 0, 0, 0, 0, Math.PI, 0, [1, 1, 0.42]);
-    p.push({ g: slice(rind), m: 'melon' }, { g: slice(new THREE.CircleGeometry(q, seg(34, 14), Math.PI, Math.PI)), m: 'flesh' }, { g: slice(at(new THREE.CircleGeometry(q, seg(30, 12), 0, Math.PI), 0, 0, 0, -Math.PI / 2, 0, 0, [1, 0.42, 1])), m: 'flesh' });
-    return { mats: { ...COMMON, melon: { color: '#ffffff', rough: 0.3, tex: 'melon' }, flesh: { color: '#ffffff', rough: 0.45, tex: 'flesh', twoSided: true }, stem: { color: '#5c9a2a', rough: 0.6 } }, parts: [...base(), ...p] };
+    const R = 0.33, c: P3 = [0, 0.325, -0.07], mel: F = (x, y, z) => { const a = spin(x - c[0], z - c[2]), h = (y - c[1]) / R, rr = Math.hypot(x - c[0], (y - c[1]) * 1.02, z - c[2]), pole = smooth(1.05, 0.55, Math.abs(h)); return rr - R + 0.013 * (0.5 + 0.5 * Math.cos(a * 11)) ** 3 * smooth(1, 0.8, Math.abs(h)) * (pole ? 1 : 0.6) + 0.045 * Math.exp(-((Math.hypot(x - c[0], z - c[2]) / 0.07) ** 2)) * (h > 0 ? 1 : 0); };
+    const stem = melt(0.03, sweep([[0, 0.6, -0.07], [0.005, 0.68, -0.07], [0.035, 0.735, -0.06], [0.09, 0.745, -0.045], [0.112, 0.722, -0.04]], [0.05, 0.032, 0.031, 0.034, 0.033], 18), ell([0, 0.6, -0.07], [0.06, 0.02, 0.06]));
+    // Скибка: центр зрізу на верхньому краї, похилена назад.
+    const q = 0.3, o: P3 = [0.055, 0.318, 0.285], lay = (f: F): F => turn((x, y, z) => f(x - o[0], y - o[1], z - o[2]), o, -0.3, 0.1, 0.06), dome = (e: number): F => ell([0, 0, 0], [q * e, q * e, q * 0.62 * e]);
+    const rind = lay(cross(cross(dome(1), (_x, y) => y, 0.012), (_x, _y, z) => z, 0.012)), pulp = lay(cross(cross(dome(0.915), (_x, y) => y - 0.004, 0.012), (_x, _y, z) => z - 0.004, 0.01));
+    const seeds = lay(union(...([[187, 263, -0.9], [213, 300, -0.35], [248, 275, -0.1], [273, 322, 0], [305, 274, 0.25], [330, 313, 0.45], [352, 282, 0.6], [370, 247, 1.0]] as const).map(([x, y, a]) => { const px = ((x - 275) / 178) * q * 0.95, py = ((212 - y) / 178) * q * 0.95 + 0.012; return turn(ell([px, py, 0.003], [0.013, 0.021, 0.008]), [px, py, 0.003], 0, 0, a); })));
+    const inv = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.3, 0.1, 0.06)).invert(), local = (x: number, y: number, z: number) => new THREE.Vector3(x - o[0], y - o[1], z - o[2]).applyMatrix4(inv);
+    const strip = (x: number, y: number, z: number): [number, number] => [spin(x, z) / tau + 0.5, clamp(0.5 + Math.asin(clamp(y / R, -1, 1)) / Math.PI, 0.005, 0.995)];
+    return figure({ melon: { color: '#ffffff', rough: 0.34, tex: 'melon' }, rind: { color: '#2b7012', rough: 0.36 }, flesh: { color: '#ffffff', rough: 0.42, tex: 'flesh' }, stem: { color: '#6aa81c', rough: 0.45 }, seed: { color: '#2a120a', rough: 0.25 } }, {
+      melon: [{ f: mel, lo: [-0.38, -0.04, -0.44], hi: [0.38, 0.7, 0.3], cell: 0.012, tris: 5600, soft: 0.006, wrap: true, uv: (x, y, z) => strip(x - c[0], y - c[1], z - c[2]) }],
+      rind: [{ f: rind, lo: [-0.3, -0.03, 0], hi: [0.41, 0.42, 0.46], cell: 0.009, tris: 2200, paint: (x, y, z) => { const v = local(x, y, z), a = Math.atan2(v.y, v.x), t = smooth(-0.02, -0.035, v.z) * smooth(0.25, 0.6, Math.sin(a * 9 + Math.sin(v.z * 70) * 0.5) * 0.5 + 0.5); return [mix(1, 3.6, t), mix(1, 2.3, t), mix(1, 1.6, t)]; } }],
+      flesh: [{ f: pulp, lo: [-0.3, -0.03, 0], hi: [0.41, 0.42, 0.46], cell: 0.008, tris: 2400, uv: (x, y, z) => { const v = local(x, y, z), e = 0.5 / (q * 0.915); return [clamp(0.5 + v.x * e, 0.004, 0.996), clamp(1 + v.y * e * 2, 0.004, 0.996)]; } }],
+      stem: [{ f: stem, lo: [-0.1, 0.55, -0.17], hi: [0.17, 0.82, 0.03], tris: 1000, paint: (_x, y) => tint(mix(0.75, 1.25, smooth(0.6, 0.76, y))) }],
+      seed: [{ f: seeds, lo: [-0.3, 0, 0.1], hi: [0.41, 0.42, 0.46], cell: 0.0055, tris: 900 }],
+    });
   },
   lihtar: () => {
     const p: Part[] = [{ g: turned([[0.17, 0.08], [0.175, 0.095], [0.175, 0.13], [0.155, 0.15], [0.095, 0.16], [0.085, 0.19], [0.1, 0.205], [0.085, 0.225], [0.072, 0.24], [0.058, 0.38], [0.078, 0.39], [0.078, 0.42], [0.058, 0.43], [0.06, 0.53], [0.088, 0.55], [0.1, 0.58], [0, 0.58]], 28), m: 'iron' }];
@@ -232,13 +264,13 @@ const MODELS: Record<string, () => Model> = {
     p.push({ g: at(turned([[0.1, 0], [0.11, 0.012], [0.1, 0.03], [0.05, 0.04], [0.032, 0.055], [0.05, 0.075], [0.052, 0.1], [0.03, 0.13], [0, 0.138]], 20), 0, 1.045, 0), m: 'iron' });
     for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3 + Math.PI / 6; p.push({ g: tube([[0.146 * Math.sin(a), 0.6, 0.146 * Math.cos(a)], [0.222 * Math.sin(a), 0.905, 0.222 * Math.cos(a)]], 0.016, 2), m: 'iron' }); }
     for (const s of [1, -1]) p.push({ g: taper([[0.055 * s, 0.415, 0], [0.12 * s, 0.375, 0], [0.205 * s, 0.4, 0], [0.225 * s, 0.475, 0], [0.165 * s, 0.525, 0], [0.105 * s, 0.49, 0], [0.12 * s, 0.445, 0]], [0.02, 0.022, 0.022, 0.022, 0.02, 0.018, 0.02], 26), m: 'trim' });
-    return { mats: { ...COMMON, iron: { color: '#ffffff', metal: 0.45, rough: 0.42, tex: 'iron' }, glow: { color: '#ffffff', rough: 0.3, tex: 'glass', glow: '#a86a00' } }, parts: [...base(), ...p] };
+    return { mats: { ...COMMON, iron: { color: '#ffffff', metal: 0.45, rough: 0.42, tex: 'iron' }, glow: { color: '#ffffff', rough: 0.35, tex: 'glass', glow: '#8a5200' } }, scene: union(stand, sweep([[0, 0.085, 0], [0, 0.12, 0]], [0.17, 0.16], 2), sweep([[0, 0.12, 0], [0, 0.58, 0]], [0.08, 0.06], 2), sweep([[0, 0.6, 0], [0, 0.85, 0]], [0.13, 0.17], 3), ell([0, 0.96, 0], [0.27, 0.05, 0.27])), parts: [...base(), ...p] };
   },
   glechyk: () => {
-    const lip = (g: THREE.BufferGeometry) => { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), k = THREE.MathUtils.smoothstep(y, 0.7, 0.9) * Math.max(0, -x) ** 2; P.setX(i, x - k * 1.5); P.setY(i, y + k * 0.35); } g.computeVertexNormals(); return g; };
+    const lip = (g: THREE.BufferGeometry) => { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), k = THREE.MathUtils.smoothstep(y, 0.74, 0.92) * Math.max(0, -x) ** 2; P.setX(i, x - k * 1.4); P.setY(i, y + k * 0.35); } return g; };
     return {
-      mats: { ...COMMON, jug: { color: '#ffffff', rough: 0.3, tex: 'jug' }, clay: { color: '#b4561c', rough: 0.4, twoSided: true } },
-      parts: [...base(), { g: at(painted([[0.215, 0.05], [0.27, 0.12], [0.315, 0.24], [0.3, 0.38], [0.235, 0.52], [0.19, 0.62], [0.195, 0.74], [0.215, 0.8]], 52), 0, 0.085, 0), m: 'jug' },
+      mats: { ...COMMON, jug: { color: '#ffffff', rough: 0.34, tex: 'jug' }, clay: { color: '#a94d14', rough: 0.4, twoSided: true } }, scene: union(stand, melt(0.12, ell([0, 0.36, 0], [0.31, 0.26, 0.31]), sweep([[0, 0.5, 0], [0, 0.86, 0]], [0.2, 0.19], 3)), sweep([[0.185, 0.865, 0], [0.29, 0.935, 0], [0.4, 0.885, 0], [0.425, 0.745, 0], [0.37, 0.615, 0], [0.285, 0.545, 0]], [0.045, 0.045])),
+      parts: [...base(), { g: lip(at(painted([[0.215, 0.05], [0.27, 0.12], [0.315, 0.24], [0.3, 0.38], [0.235, 0.52], [0.19, 0.62], [0.195, 0.74], [0.215, 0.8]], 52), 0, 0.085, 0)), m: 'jug' },
         { g: at(turned([[0, 0], [0.225, 0], [0.24, 0.015], [0.24, 0.045], [0.222, 0.065], [0.2, 0.07]], 44), 0, 0.085, 0), m: 'clay' }, { g: lip(at(lathe([[0.2, 0.775], [0.235, 0.79], [0.25, 0.83], [0.235, 0.86], [0.205, 0.855], [0.18, 0.8], [0.165, 0.7], [0, 0.62]], 48), 0, 0.085, 0)), m: 'clay' },
         { g: taper([[0.185, 0.78, 0], [0.29, 0.85, 0], [0.4, 0.8, 0], [0.425, 0.66, 0], [0.37, 0.53, 0], [0.285, 0.46, 0]], [0.05, 0.043, 0.043, 0.043, 0.042, 0.05], 30), m: 'clay' }],
     };
@@ -270,18 +302,19 @@ MODELS['dice-ivory'] = () => dice('#f6dcaa', '#c3150f');
 MODELS['dice-azure'] = () => dice('#124296', '#ffd21a');
 
 async function write(name: string, file: string): Promise<string> {
-  const { parts, mats, fit = true } = MODELS[name](), doc = new Document().setLogger(quiet), buf = doc.createBuffer(), scene = doc.createScene(name), node = doc.createNode(name), mesh = doc.createMesh(name);
-  scene.addChild(node.setMesh(mesh));
+  const { parts, mats, fit = true, scene: raw = () => 1 } = MODELS[name](), doc = new Document().setLogger(quiet), buf = doc.createBuffer(), root = doc.createScene(name), node = doc.createNode(name), mesh = doc.createMesh(name);
+  root.addChild(node.setMesh(mesh));
+  let field: F = raw;
   if (fit) { // однаковий габарит: висота 1,0 або ширина 0,95
     const bb = new THREE.Box3(); parts.forEach(p => { p.g.computeBoundingBox(); bb.union(p.g.boundingBox!); });
-    const k = Math.min(1 / bb.max.y, (name === 'litak' ? 1.2 : 0.95) / Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z));
-    parts.forEach(p => p.g.scale(k, k, k));
+    const k = Math.min(1 / bb.max.y, ({ litak: 1.2, kalyna: 1.12 }[name] ?? 0.95) / Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z));
+    parts.forEach(p => p.g.scale(k, k, k)); field = (x, y, z) => raw(x / k, y / k, z / k) * k;
   }
   const f32 = (a: ArrayLike<number>) => Float32Array.from(a) as Float32Array<ArrayBuffer>;
   const lin = (c: string): [number, number, number, number] => { const x = new THREE.Color(c); return [x.r, x.g, x.b, 1]; };
   let tris = 0;
   for (const [m, def] of Object.entries(mats)) {
-    const gs = parts.filter(p => p.m === m).map(p => { const g = p.g.index ? p.g.toNonIndexed() : p.g.clone(); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; });
+    const gs = parts.filter(p => p.m === m).map(p => { const g = p.g.index ? p.g.toNonIndexed() : p.g.clone(); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k); shade(g, field); return g; });
     if (!gs.length) continue;
     const g = mergeGeometries(gs)!, uv = (g.attributes.uv.array as Float32Array).map((v, i) => (i % 2 ? 1 - v : v));
     tris += g.attributes.position.count / 3;
@@ -293,15 +326,17 @@ async function write(name: string, file: string): Promise<string> {
       mat.setBaseColorTexture(doc.createTexture(def.tex).setImage(new Uint8Array(await img.jpeg({ quality: 86 }).toBuffer())).setMimeType('image/jpeg'));
     }
     const acc = (a: ArrayLike<number>, t: 'VEC3' | 'VEC2') => doc.createAccessor().setType(t).setArray(f32(a)).setBuffer(buf);
-    mesh.addPrimitive(doc.createPrimitive().setMaterial(mat).setAttribute('POSITION', acc(g.attributes.position.array, 'VEC3')).setAttribute('NORMAL', acc(g.attributes.normal.array, 'VEC3')).setAttribute('TEXCOORD_0', acc(uv, 'VEC2')));
+    mesh.addPrimitive(doc.createPrimitive().setMaterial(mat).setAttribute('POSITION', acc(g.attributes.position.array, 'VEC3')).setAttribute('NORMAL', acc(g.attributes.normal.array, 'VEC3')).setAttribute('TEXCOORD_0', acc(uv, 'VEC2')).setAttribute('COLOR_0', acc(g.attributes.color.array, 'VEC3')));
   }
   await doc.transform(weld(), dedup(), prune(), quantize());
   await new NodeIO().setLogger(quiet).registerExtensions([KHRMeshQuantization]).write(file, doc);
   return `${tris} трикутників, ${(statSync(file).size / 1024).toFixed(0)} КБ`;
 }
-mkdirSync('assets/models', { recursive: true });
+const only = process.argv[2] ? process.argv[2].split(',') : null, OUT = process.argv[3] ?? 'assets/models';
+mkdirSync(OUT, { recursive: true });
 for (const name of Object.keys(MODELS)) {
-  Q = 1; const a = await write(name, `assets/models/${name}.glb`);
-  Q = 0.42; const b = await write(name, `assets/models/${name}.mobile.glb`);
+  if (only && !only.includes(name)) continue;
+  Q = 1; const a = await write(name, `${OUT}/${name}.glb`);
+  Q = 0.42; const b = await write(name, `${OUT}/${name}.mobile.glb`);
   console.log(name.padEnd(12), a, '| мобільна:', b);
 }
